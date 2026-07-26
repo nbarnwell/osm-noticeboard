@@ -81,6 +81,20 @@ function logoUrl(sectionType) {
   return `/images/sections/${sectionType}.png`;
 }
 
+/**
+ * Pick a random background image (custom dir when configured, else shipped defaults)
+ */
+async function applyRandomBackground() {
+  try {
+    const { url } = await get('api/background');
+    if (url) {
+      document.body.style.backgroundImage = `url('${url}')`;
+    }
+  } catch (error) {
+    console.error('[Noticeboard] Failed to load background image:', error);
+  }
+}
+
 function getBadgeFilename(badge) {
   if (!badge || typeof badge.picture !== "string") return null;
   return badge.picture.split('/').pop();
@@ -199,8 +213,12 @@ document.addEventListener("DOMContentLoaded", async function () {
   // Use the query parameter if present, otherwise use the current date
   const now = nowParam ? DateTime.fromISO(nowParam) : DateTime.now();
 
+  // Apply background in parallel with session fetch (CSS default shows until this completes)
+  const backgroundPromise = applyRandomBackground();
+
   // Fetch sessions
   const { currentSession, nextSession } = await fetchSessions(now);
+  await backgroundPromise;
   
   if (currentSession == null) {
     console.log(`No current session found matching timestamp ${now}`);

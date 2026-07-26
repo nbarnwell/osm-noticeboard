@@ -78,11 +78,41 @@
     - `vi ~/osm-noticeboard.env`
     -
         ```
-        API_KEY=your-api-key-here
-        API_SECRET=your-secret-here
+        OSM_client_id=your-client-id-here
+        OSM_client_secret=your-client-secret-here
+        BACKGROUND_IMAGES_DIR=/home/admin/osm-noticeboard-data/backgrounds
         ```
     - Fix line-endings with `:s%/\r//` before saving, or `dos2unix [filename]` after saving, if necessary
     - Check permissions with `ls -l ~/osm-noticeboard.env`
+- Optional: add custom background images outside the repo (survives `git pull`)
+    - Create the directory:
+        ```bash
+        mkdir -p ~/osm-noticeboard-data/backgrounds
+        ```
+    - Set `BACKGROUND_IMAGES_DIR` in the env file (see above)
+    - Supported formats: `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`
+    - If the directory is missing or empty, the app falls back to `public/images/backgrounds/` (default: `background.jpg`)
+    - On each page load the app picks one image at random from the configured directory
+    - Easiest way to copy images onto the Pi: from a USB stick
+        1. Copy the image files onto a USB stick on your PC
+        2. Plug the stick into the Pi — it usually mounts under `/media/admin/` (check with `ls /media/admin`)
+        3. Copy the files across (adjust the USB mount name to match yours):
+            ```bash
+            cp /media/admin/USBSTICK/*.jpg /media/admin/USBSTICK/*.png ~/osm-noticeboard-data/backgrounds/
+            ```
+        4. Confirm they are there:
+            ```bash
+            ls ~/osm-noticeboard-data/backgrounds
+            ```
+        5. If you just added `BACKGROUND_IMAGES_DIR` to the env file for the first time, restart the service:
+            ```bash
+            sudo systemctl restart osm-noticeboard
+            ```
+           (New images added later are picked up on the next page load without a restart.)
+    - Alternative from another computer on the same network:
+        ```bash
+        scp *.jpg *.png admin@pi-hostname:~/osm-noticeboard-data/backgrounds/
+        ```
 - Check where `node` is using `which node` (for the next step)
     
 - Configure `systemd` to start the webapp
