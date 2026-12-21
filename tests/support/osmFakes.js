@@ -16,7 +16,7 @@ export function fakeState({ token = 'token-1', apiState = null } = {}) {
         async initTokenDb() {},
         async saveToken(value) { state.token = value; },
         async getToken() { return state.token === null ? null : { token: state.token }; },
-        async clearToken() { state.token = null; },
+        async clearTokenIfMatches(value) { if (state.token === value) state.token = null; },
         async saveApiState(value) { state.apiState = value; },
         async getApiState() { return state.apiState; }
     };

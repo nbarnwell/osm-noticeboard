@@ -85,6 +85,11 @@ export async function clearToken() {
     await db.run('DELETE FROM token WHERE id = 0');
 }
 
+export async function clearTokenIfMatches(token) {
+    const db = await getDb();
+    await db.run('DELETE FROM token WHERE id = 0 AND token = ?', token);
+}
+
 export async function saveApiState(apiState) {
     const db = await getDb();
     await db.run(

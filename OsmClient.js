@@ -187,7 +187,7 @@ class OsmClient {
         }
     }
 
-    async #callOsm(url) {
+    async #callOsm(url, tokenRefreshed = false) {
         const fullUrl = new URL(url, this.osmRoot);
         const token = await this.#getOsmToken();
 
@@ -202,13 +202,15 @@ class OsmClient {
             },
         });
 
-        if (response.status === 403) {
-            console.log("Token expired, refreshing token...");
-            this.#clearTokenData();
-            return this.#callOsm(url);
-        }
-
+        // Saved before anything else, so a 403 still records rate limits and blocking
         await this.#saveApiState(response);
+
+        // OSM rejects an expired token with a 403. Only one refresh, as a 403 can also mean no permission.
+        if (response.status === 403 && !tokenRefreshed) {
+            console.log("Token rejected, refreshing token...");
+            await this.#clearTokenData(token);
+            return this.#callOsm(url, true);
+        }
 
         if (!response.ok) {
             throw new OsmRequestError(`Error: ${response.status} ${response.statusText} for ${fullUrl}`, { retryable: response.status >= 500 });
@@ -295,8 +297,9 @@ class OsmClient {
         return await this.#state.getToken();
     }
 
-    async #clearTokenData() {
-        await this.#state.clearToken();
+    // Only clears the rejected token, as a parallel request may already have saved a new one
+    async #clearTokenData(rejectedToken) {
+        await this.#state.clearTokenIfMatches(rejectedToken);
     }
 
     async #saveApiState(response, responseBody = null) {
