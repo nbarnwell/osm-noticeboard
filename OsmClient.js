@@ -11,6 +11,8 @@ const osmClientSecret = process.env.OSM_client_secret;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const requestTimeoutMs = 10_000;
+const maxRateLimitResetSeconds = 3600;
+const defaultRetryAfterSeconds = 60;
 
 // An expected failure when talking to OSM. `retryable` says whether trying again could help.
 export class OsmRequestError extends Error {
@@ -304,7 +306,11 @@ class OsmClient {
 
     async #saveApiState(response, responseBody = null) {
         const tooManyRequests = response.status === 429;
-        const retryAfterSeconds = tooManyRequests ? parseInt(response.headers.get('Retry-After')) : 0;
+        let retryAfterSeconds = 0;
+        if (tooManyRequests) {
+            const header = parseInt(response.headers.get('Retry-After'));
+            retryAfterSeconds = Number.isNaN(header) ? defaultRetryAfterSeconds : header;
+        }
         const date = this.#now();
         const blockedHeader = response.headers.get('X-Blocked');
         
@@ -359,8 +365,18 @@ class OsmClient {
         }
 
         if (previousApiState.RateLimitRemaining !== null && previousApiState.RateLimitRemaining < 5) {
-            console.error("Less than 5 OSM API calls remaining, suggest waiting");
-            return false;
+            // RateLimitReset is the number of seconds that were left in the window at the last call.
+            // A last call dated in the future means the clock has been corrected, so don't wait on it.
+            const { LastCallTime, RateLimitReset } = previousApiState;
+            const resetSeconds = Number.isFinite(RateLimitReset)
+                ? Math.min(RateLimitReset, maxRateLimitResetSeconds)
+                : maxRateLimitResetSeconds;
+            const resumeTime = new Date(LastCallTime.getTime() + resetSeconds * 1000);
+
+            if (LastCallTime <= date && date < resumeTime) {
+                console.error("Less than 5 OSM API calls remaining, waiting until ", resumeTime);
+                return false;
+            }
         }
     
         return true;
