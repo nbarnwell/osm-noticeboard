@@ -1,29 +1,56 @@
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fetch from 'node-fetch';
 import qs from 'qs';
-import { initTokenDb, saveToken, getToken, clearToken, saveApiState, getApiState } from './appState.js';
+import * as appState from './appState.js';
 
 const osmClientId = process.env.OSM_client_id;
 const osmClientSecret = process.env.OSM_client_secret;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const requestTimeoutMs = 10_000;
+
+// An expected failure when talking to OSM. `retryable` says whether trying again could help.
+export class OsmRequestError extends Error {
+    constructor(message, { retryable, cause } = {}) {
+        super(message, { cause });
+        this.name = 'OsmRequestError';
+        this.retryable = retryable;
+    }
+}
 
 class OsmClient {
     // Static promise to ensure only one token acquisition happens at a time
     static #tokenAcquisitionPromise = null;
     
-    constructor() {
+    #fetch;
+    #state;
+    #retryDelayMs;
+    #now;
+
+    constructor({
+        fetch: fetchImpl = fetch,
+        state = appState,
+        cacheDir = path.join(__dirname, 'cache'),
+        retryDelayMs = 1000,
+        now = () => new Date()
+    } = {}) {
+        this.#fetch = fetchImpl;
+        this.#state = state;
+        this.#retryDelayMs = retryDelayMs;
+        this.#now = now;
+
         this.osmRoot = 'https://www.onlinescoutmanager.co.uk'
 
-        this.CACHE_DIR = path.join(__dirname, 'cache');
+        this.CACHE_DIR = cacheDir;
         this.cacheDuration = 15 * 60 * 1000;
 
         // Ensure cache directory exists
         fs.promises.mkdir(this.CACHE_DIR, { recursive: true }).catch(console.error);
         // Ensure token DB exists
-        initTokenDb().catch(console.error);
+        this.#state.initTokenDb().catch(console.error);
     }
 
     async getStartup() {
@@ -62,15 +89,13 @@ class OsmClient {
 
         try {
             const stats = await fs.promises.stat(cacheFile);
-            const now = new Date();
-
-            if (now - stats.mtimeMs < this.cacheDuration) {
+            if (this.#now() - stats.mtimeMs < this.cacheDuration) {
                 console.log(`Returning cached response from ${cacheFile} for ${url}`);
                 const data = await fs.promises.readFile(cacheFile, 'utf-8');
                 return JSON.parse(data);
             } else {
-                console.log(`Cache expired, deleting ${cacheFile}`);
-                await fs.promises.unlink(cacheFile);
+                // Kept on disk as a fallback in case OSM can't be reached
+                console.log(`Cache expired: ${cacheFile}`);
             }
         } catch (error) {
             if (error.code !== 'ENOENT') console.error('Error checking cache:', error);
@@ -79,62 +104,87 @@ class OsmClient {
         return this.#fetchAndCache(url, cacheFile);
     }
 
-    // Private method: Fetch from API and store in cache
+    // Private method: Fetch from API and store in cache, falling back to stale data
     async #fetchAndCache(url, cacheFile) {
         console.log(`OsmClient.#fetchAndCache: ${url}, ${cacheFile}`);
 
-        const tryReadCache = async () => {
-            try {
-                const cachedText = await fs.promises.readFile(cacheFile, 'utf-8');
-                return JSON.parse(cachedText);
-            } catch (error) {
-                if (error.code !== 'ENOENT' && error.errno !== -4058) {
-                    console.error(`OsmClient.#fetchAndCache.tryReadCache: Unable to read cache file ${cacheFile}`, error);
-                }
-                return null;
-            }
-        };
+        try {
+            return await this.#fetchWithRetry(url, cacheFile);
+        } catch (error) {
+            console.error(`OsmClient.#fetchAndCache: Unable to fetch ${url}`, error);
 
-        const tryFetch = async (attempt) => {
-            const response = await this.#callOsm(url);
-            const responseText = await response.text()
-            const text = responseText.replace(/^var data_holder = /, '');
-            if (!response.ok) {
-                console.error(`OsmClient.#fetchAndCache.tryFetch(${attempt}) ${response.status} ${response.statusText} ${url}. Response text: ${text}`, error);
-                return null;
+            const stale = await this.#readStaleCache(cacheFile);
+            if (!stale) {
+                console.error(`OsmClient.#fetchAndCache: No usable data or cache for ${url}`);
+                throw error;
             }
 
-            try {
-                const data = JSON.parse(text);
-                await fs.promises.writeFile(cacheFile, text, 'utf-8');
-                return data;
-            } catch (error) {
-                console.error(`OsmClient.#fetchAndCache.tryFetch(${attempt}) failed to parse JSON for ${url}. Response text: ${text}`, error);
-                return null;
-            }
-        };
+            console.warn(`OsmClient.#fetchAndCache: Using stale data for ${url}, ${stale.ageMinutes} minutes old`);
+            return stale.data;
+        }
+    }
 
-        // --- Try first fetch ---
-        let data = await tryFetch(1);
+    async #fetchWithRetry(url, cacheFile) {
+        try {
+            return await this.#fetchFresh(url, cacheFile);
+        } catch (error) {
+            if (!(error instanceof OsmRequestError && error.retryable)) throw error;
 
-        // --- Retry once after 1s if failed ---
-        if (!data) {
-            console.log(`OsmClient.#fetchAndCache: Retrying ${url} after 1 second...`);
-            await new Promise(r => setTimeout(r, 1000));
-            data = await tryFetch(2);
+            console.log(`OsmClient.#fetchWithRetry: ${error.message}. Retrying ${url} after ${this.#retryDelayMs}ms...`);
+            await new Promise(r => setTimeout(r, this.#retryDelayMs));
+            return await this.#fetchFresh(url, cacheFile);
+        }
+    }
+
+    async #fetchFresh(url, cacheFile) {
+        const response = await this.#callOsm(url);
+
+        let text;
+        let data;
+        try {
+            text = (await response.text()).replace(/^var data_holder = /, '');
+            data = JSON.parse(text);
+        } catch (error) {
+            throw new OsmRequestError(`Unable to read the response for ${url}: ${error.message}`, { retryable: true, cause: error });
         }
 
-        if (data) return data;
+        await this.#writeCache(cacheFile, text);
+        return data;
+    }
 
-        // --- Fallback to cache if both attempts failed ---
-        const cached = await tryReadCache();
-        if (cached) {
-            console.warn(`OsmClient.#fetchAndCache: Using cached data for ${url}`);
-            return cached;
+    // Writes beside the cache file and renames over it, so a failed write can't damage the old data
+    async #writeCache(cacheFile, text) {
+        const tempFile = `${cacheFile}.${randomUUID()}.tmp`;
+        try {
+            await fs.promises.writeFile(tempFile, text, 'utf-8');
+            await fs.promises.rename(tempFile, cacheFile);
+        } catch (error) {
+            console.error(`OsmClient.#writeCache: Unable to save ${cacheFile}`, error);
+            await fs.promises.rm(tempFile, { force: true }).catch(console.error);
         }
+    }
 
-        console.error(`OsmClient.#fetchAndCache: No usable data or cache for ${url}`);
-        return null;
+    // Returns null if there's no usable file. The data is wrapped, as it may itself be null.
+    async #readStaleCache(cacheFile) {
+        try {
+            const stats = await fs.promises.stat(cacheFile);
+            const data = JSON.parse(await fs.promises.readFile(cacheFile, 'utf-8'));
+            return { data, ageMinutes: Math.round((this.#now() - stats.mtimeMs) / 60_000) };
+        } catch (error) {
+            if (error.code !== 'ENOENT') {
+                console.error(`OsmClient.#readStaleCache: Unable to read cache file ${cacheFile}`, error);
+            }
+            return null;
+        }
+    }
+
+    // fetch with a time limit, reporting network failures and timeouts as retryable
+    async #request(url, options) {
+        try {
+            return await this.#fetch(url, { ...options, signal: AbortSignal.timeout(requestTimeoutMs) });
+        } catch (error) {
+            throw new OsmRequestError(`Request to ${url} failed: ${error.message}`, { retryable: true, cause: error });
+        }
     }
 
     async #callOsm(url) {
@@ -142,10 +192,10 @@ class OsmClient {
         const token = await this.#getOsmToken();
 
         if (!(await this.#apiStateIsGood())) {
-            throw new Error("API state indicates failure")
+            throw new OsmRequestError("API state indicates failure", { retryable: false });
         }
 
-        const response = await fetch(fullUrl.toString(), {
+        const response = await this.#request(fullUrl.toString(), {
             method: 'GET',
             headers: {
                 'Authorization': 'Bearer ' + token
@@ -161,7 +211,7 @@ class OsmClient {
         await this.#saveApiState(response);
 
         if (!response.ok) {
-            throw new Error(`Error: ${response.status} ${response.statusText} for ${fullUrl}`);
+            throw new OsmRequestError(`Error: ${response.status} ${response.statusText} for ${fullUrl}`, { retryable: response.status >= 500 });
         }
     
         return response;
@@ -193,7 +243,7 @@ class OsmClient {
                 console.log("Acquiring new token from OSM...");
                 
                 if (!(await this.#apiStateIsGood())) {
-                    throw new Error("API state indicates failure")
+                    throw new OsmRequestError("API state indicates failure", { retryable: false });
                 }
 
                 const body = qs.stringify({
@@ -203,7 +253,7 @@ class OsmClient {
                     scope: 'section:programme:read section:event:read'
                 });
 
-                const response = await fetch('https://www.onlinescoutmanager.co.uk/oauth/token', {
+                const response = await this.#request('https://www.onlinescoutmanager.co.uk/oauth/token', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/x-www-form-urlencoded',
@@ -215,10 +265,15 @@ class OsmClient {
 
                 if (!response.ok) {
                     console.error("Unable to authenticate with OSM: ", response.statusText);
-                    throw new Error("Unable to Authenticate with OSM");
+                    throw new OsmRequestError(`Unable to Authenticate with OSM: ${response.status}`, { retryable: response.status >= 500 });
                 }
 
-                const data = await response.json();
+                let data;
+                try {
+                    data = await response.json();
+                } catch (error) {
+                    throw new OsmRequestError(`Unable to read the token response: ${error.message}`, { retryable: true, cause: error });
+                }
                 
                 await this.#saveTokenData(data.access_token);
 
@@ -233,29 +288,29 @@ class OsmClient {
     }
 
     async #saveTokenData(token) {
-        await saveToken(token);
+        await this.#state.saveToken(token);
     }
 
     async #getTokenData() {
-        return await getToken();
+        return await this.#state.getToken();
     }
 
     async #clearTokenData() {
-        await clearToken();
+        await this.#state.clearToken();
     }
 
     async #saveApiState(response, responseBody = null) {
         const tooManyRequests = response.status === 429;
         const retryAfterSeconds = tooManyRequests ? parseInt(response.headers.get('Retry-After')) : 0;
-        const date = new Date();
+        const date = this.#now();
         const blockedHeader = response.headers.get('X-Blocked');
         
-        // If no body provided, try to clone and read it (for error responses)
+        // If no body provided, read it (for error responses). Read the response itself, not a clone:
+        // node-fetch can stall on a large body if only the clone is consumed.
         let bodyText = responseBody;
         if (!bodyText && !response.ok) {
             try {
-                const clonedResponse = response.clone();
-                bodyText = await clonedResponse.text();
+                bodyText = await response.text();
                 // Limit body size to prevent huge storage
                 if (bodyText.length > 5000) {
                     bodyText = bodyText.substring(0, 5000) + '... (truncated)';
@@ -277,11 +332,11 @@ class OsmClient {
             LastResponseBody: bodyText || null
         };
 
-        await saveApiState(osmApiState);
+        await this.#state.saveApiState(osmApiState);
     }
 
     async #apiStateIsGood() {
-        const previousApiState = await getApiState();
+        const previousApiState = await this.#state.getApiState();
 
         if (!previousApiState) {
             // Assume we can at least try if we have no data suggesting otherwise
@@ -294,7 +349,7 @@ class OsmClient {
             return false;
         }
 
-        const date = new Date();
+        const date = this.#now();
         if (previousApiState.TooManyRequests && date < previousApiState.RetryAfterTime) {
             console.error("Can't try again until ", previousApiState.RetryAfterTime)
             return false;

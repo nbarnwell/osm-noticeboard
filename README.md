@@ -10,6 +10,14 @@
 
 1. Run `npm run start`
 
+## Running the tests
+
+1. Run `npm test` (the tests don't call Online Scout Manager)
+
+## When Online Scout Manager is unavailable
+
+Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, if a fresh copy can't be fetched, the saved one is served however old it is, and the log warns that it's using stale data. Network errors, timeouts and server errors are retried once.
+
 ## When deploying
 
 ### Configuring on a [[Raspberry Pi]] for the first time
