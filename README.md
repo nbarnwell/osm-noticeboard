@@ -20,6 +20,16 @@ Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, 
 
 ## When deploying
 
+### Updating an existing installation
+
+On the Pi, run:
+
+```bash
+~/osm-noticeboard/scripts/update.sh
+```
+
+It makes the checkout match `origin/main`, reinstalls dependencies, records the version and restarts the service. It stops without changing anything if there is no `osm-noticeboard` service (so it can't reset a development checkout by accident) or if tracked files have been edited. Local commits are discarded. If a step fails, the service is not restarted.
+
 ### Configuring on a [[Raspberry Pi]] for the first time
 
 - Enable wifi
