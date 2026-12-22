@@ -201,6 +201,7 @@ async function loadSessionData(viewModel, currentSession, nextSession, now) {
   // Now update the view model all at once (reduces flickering)
   viewModel.setCurrentSession(currentSessionViewModel);
   viewModel.setNextSession(nextSessionViewModel);
+  viewModel.setShowNoNextSession(nextSessionViewModel === null);
   viewModel.setCurrentSection(sectionViewModel);
   viewModel.setUpcomingEvents(eventlist);
 }

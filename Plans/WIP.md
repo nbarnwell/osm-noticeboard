@@ -27,3 +27,12 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Plan:** Plans/31-fix-audit-vulnerabilities.md
 - **Updated:** 2026-12-22
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there and check the board starts and shows events, then close the issue. Same visit as #21.
+
+## Show a friendly message when there is no next session
+- **Type:** Feature
+- **Source:** GitHub #24
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/24-no-next-session-message.md
+- **Updated:** 2026-12-22
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page or reboot (the script doesn't restart Chromium), check the board, then close the issue. Same visit as #21, #31 and #33.

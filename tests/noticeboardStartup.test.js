@@ -265,3 +265,85 @@ test('a session that has started takes over from one that ended 5 minutes ago', 
 
     assert.equal(page.viewModel.currentSession()?.title(), 'Running');
 });
+
+test('with no sessions at all, the message is shown and the load is timestamped', async (t) => {
+    const page = setup(t);
+    page.evenings = [];
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.showNoNextSession(), true);
+    assert.equal(page.viewModel.currentSession(), null);
+    assert.equal(page.viewModel.nextSession(), null);
+    assert.match(page.timestamp.textContent, /^Loaded: /);
+});
+
+test('the message is shown beside a running session that has nothing after it', async (t) => {
+    const page = setup(t);
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.showNoNextSession(), true);
+    assert.equal(page.viewModel.currentSession()?.title(), 'Knots');
+});
+
+test('the message is not shown when the running session has one after it', async (t) => {
+    const page = setup(t);
+    page.evenings = [session, nextTerm];
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.showNoNextSession(), false);
+});
+
+test('the message is not shown when there is only a next session', async (t) => {
+    const page = setup(t);
+    page.evenings = [nextTerm];
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.showNoNextSession(), false);
+});
+
+test('the message is not shown when the first load fails', async (t) => {
+    const page = setup(t);
+    page.failing['/api/evenings'] = 'http';
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.showNoNextSession(), false);
+});
+
+test('the message is not shown while the first load is running', async (t) => {
+    const page = setup(t);
+    page.evenings = [];
+
+    const loading = onContentLoaded();
+
+    assert.equal(page.viewModel.showNoNextSession(), false);
+    await loading;
+});
+
+test('the message goes away when a refresh finds a next session', async (t) => {
+    const page = setup(t);
+    page.evenings = [];
+    await onContentLoaded();
+    assert.equal(page.viewModel.showNoNextSession(), true);
+
+    page.evenings = [nextTerm];
+    await refresh(t);
+
+    assert.equal(page.viewModel.showNoNextSession(), false);
+    assert.equal(page.viewModel.nextSession()?.title(), 'Next term');
+});
+
+test('the message stays when a later refresh fails', async (t) => {
+    const page = setup(t);
+    page.evenings = [];
+    await onContentLoaded();
+
+    page.failing['/api/evenings'] = 'http';
+    await refresh(t);
+
+    assert.equal(page.viewModel.showNoNextSession(), true);
+});

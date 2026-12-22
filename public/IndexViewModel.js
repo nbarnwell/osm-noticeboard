@@ -12,6 +12,8 @@ export default class IndexViewModel {
         this.currentSession = ko.observable();
         this.nextSession = ko.observable();
         this.upcomingEvents = ko.observable();
+        // Stays false until a load succeeds, so the message can't show while loading or after a failure
+        this.showNoNextSession = ko.observable(false);
     }
 
     /**
@@ -36,6 +38,14 @@ export default class IndexViewModel {
      */
     setNextSession(session) {
         this.nextSession(session);
+    }
+
+    /**
+     * Set whether to say that there is no next session yet
+     * @param {boolean} show - True to show the message
+     */
+    setShowNoNextSession(show) {
+        this.showNoNextSession(show);
     }
 
     /**
