@@ -7,6 +7,7 @@ import { dirname } from 'path';
 import Queries from './Queries.js';
 import { selectUpcomingEvents } from './upcomingEvents.js';
 import { readNow } from './nowParameter.js';
+import { handleError } from './errorHandler.js';
 import { getToken, getApiState, clearToken, clearApiState, clearAllState } from './appState.js';
 import { DateTime } from 'luxon';
 import { start } from 'repl';
@@ -67,10 +68,6 @@ if (EXTERNAL_BACKGROUNDS_DIR) {
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(cookieParser());
-app.use((err, req, res, next) => {
-    console.error('An error occurred:', err.message); // Log the error
-    res.status(500).json({ error: 'Internal Server Error' }); // Respond with a 500 status
-});
 
 const asyncHandler = fn => (req, res, next) => {
     Promise.resolve(fn(req, res, next)).catch(next);
@@ -243,6 +240,8 @@ app.delete('/api/cache', asyncHandler(async (req, res) => {
     // TODO: Delete any stored cache files so they will be re-fetched by the next operation
     res.status(200).json({ message: 'Cache cleared successfully' });
 }));
+
+app.use(handleError);
 
 app.listen(port, () => {
     console.log(`Server is running on http://localhost:${port} -----------------------------------------------------------`);
