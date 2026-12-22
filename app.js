@@ -9,6 +9,7 @@ import { selectUpcomingEvents } from './upcomingEvents.js';
 import { getEvenings } from './evenings.js';
 import { readNow } from './nowParameter.js';
 import { handleError } from './errorHandler.js';
+import { requireAdmin } from './adminAccess.js';
 import { getToken, getApiState, clearToken, clearApiState, clearAllState } from './appState.js';
 import { start } from 'repl';
 
@@ -68,6 +69,22 @@ if (EXTERNAL_BACKGROUNDS_DIR) {
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(cookieParser());
+
+const adminOnly = requireAdmin({
+    username: process.env.ADMIN_USERNAME,
+    password: process.env.ADMIN_PASSWORD
+});
+
+if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD) {
+    console.warn('The diagnostics page is unavailable: set ADMIN_USERNAME and ADMIN_PASSWORD to use it');
+}
+
+// Kept outside public/ so that express.static can't serve it without the check
+app.get('/diag.html', adminOnly, (req, res) => {
+    res.sendFile(path.join(__dirname, 'admin', 'diag.html'));
+});
+
+app.use('/api/diagnostics', adminOnly);
 
 const asyncHandler = fn => (req, res, next) => {
     Promise.resolve(fn(req, res, next)).catch(next);

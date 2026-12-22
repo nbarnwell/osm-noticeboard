@@ -5,6 +5,7 @@
 1. Install `node` 24.22.3, which comes with npm 11.19.1 (recommend using `nvm`: `nvm install 24.22.3`, then `nvm use 24.22.3`)
     - Any `node` from 22.15 works, but run `npm install -g npm@11.19.1` if it comes with an npm older than 11.10. Older versions ignore the setting that refuses packages published in the last 30 days. With `nvm`, repeat this for each version of `node`
 1. Create the `OSM_client_id` and `OSM_client_secret` environment variables with values obtained from Online Scout Manager
+1. Optional: create the `ADMIN_USERNAME` and `ADMIN_PASSWORD` environment variables to use `/diag.html`
 1. Run `npm install`
 
 ## Running the app
@@ -21,6 +22,32 @@ Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, 
 
 If the board can't load its data when the page first opens, it tries again at the next quarter hour.
 
+## The diagnostics page
+
+`/diag.html` shows the state of the connection to OSM, and can delete the token, reset the API state and clear the cache.
+
+It asks for a username and password, which you choose yourself. Until both are set, the page is unavailable but the board still works.
+
+To set or change them on the Pi:
+
+1. Open the env file: `vi ~/osm-noticeboard.env`
+1. Add these two lines, or edit them if they are already there:
+    ```
+    ADMIN_USERNAME=choose-a-username
+    ADMIN_PASSWORD=choose-a-long-password
+    ```
+1. Restart the service: `sudo systemctl restart osm-noticeboard`
+1. Open `http://pi-hostname:3000/diag.html` and sign in
+
+On a development machine, set them as environment variables before running `npm run start`. In PowerShell, for that window only:
+
+```powershell
+$env:ADMIN_USERNAME = 'choose-a-username'
+$env:ADMIN_PASSWORD = 'choose-a-long-password'
+```
+
+The noticeboard uses plain HTTP, so someone capturing network traffic could read the password. Use a long one that isn't used anywhere else. Letters, digits and hyphens are safest, because the env file treats some other characters specially. The username can't contain a colon.
+
 ## When deploying
 
 ### Updating an existing installation
@@ -32,6 +59,8 @@ On the Pi, run:
 ```
 
 It makes the checkout match `origin/main`, reinstalls dependencies, records the version and restarts the service. It stops without changing anything if there is no `osm-noticeboard` service (so it can't reset a development checkout by accident) or if tracked files have been edited. Local commits are discarded. If a step fails, the service is not restarted.
+
+Installations set up before the diagnostics page needed a password must have `ADMIN_USERNAME` and `ADMIN_PASSWORD` added to `~/osm-noticeboard.env`, or that page will be unavailable (see [The diagnostics page](#the-diagnostics-page)).
 
 The script restarts the server but not Chromium, so reload the kiosk page (or reboot the Pi) after an update.
 
@@ -99,17 +128,19 @@ If `node_modules` is broken, you can repair it by running `npm ci` by hand.
     - `git clone git@github-osmnoticeboard:your-github-username-here/osm-noticeboard.git`
 - Perform `npm ci`
 - Run `npm run update-version` (this writes the current version of the app to a file so it can be displayed on the UI and should be re-run on each upgrade)
-- Create an .env file for the OSM API credentials
+- Create an .env file for the OSM API credentials and other settings
     
     - `vi ~/osm-noticeboard.env`
     -
         ```
         OSM_client_id=your-client-id-here
         OSM_client_secret=your-client-secret-here
+        ADMIN_USERNAME=choose-a-username
+        ADMIN_PASSWORD=choose-a-long-password
         BACKGROUND_IMAGES_DIR=/home/admin/osm-noticeboard-data/backgrounds
         ```
     - Fix line-endings with `:s%/\r//` before saving, or `dos2unix [filename]` after saving, if necessary
-    - Check permissions with `ls -l ~/osm-noticeboard.env`
+    - The file holds a password, so only let its owner read it: `chmod 600 ~/osm-noticeboard.env`
 - Optional: add custom background images outside the repo (survives `git pull`)
     - Create the directory:
         ```bash
