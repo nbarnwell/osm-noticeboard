@@ -2,7 +2,8 @@
 
 ## Setting up your development environment
 
-1. Install `node` 22.15 or later (recommend using `nvm`)
+1. Install `node` 24.22.3, which comes with npm 11.19.1 (recommend using `nvm`: `nvm install 24.22.3`, then `nvm use 24.22.3`)
+    - Any `node` from 22.15 works, but run `npm install -g npm@11.19.1` if it comes with an npm older than 11.10. Older versions ignore the setting that refuses packages published in the last 30 days. With `nvm`, repeat this for each version of `node`
 1. Create the `OSM_client_id` and `OSM_client_secret` environment variables with values obtained from Online Scout Manager
 1. Run `npm install`
 

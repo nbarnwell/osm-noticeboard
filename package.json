@@ -4,7 +4,7 @@
   "description": "Basic single-page kiosk noticeboard for OSM",
   "main": "app.js",
   "type": "module",
-  "packageManager": "npm@11.6.2",
+  "packageManager": "npm@11.19.1",
   "scripts": {
     "start": "nodemon app.js",
     "test": "node --test tests/*.js",
