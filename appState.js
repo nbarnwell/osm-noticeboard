@@ -1,9 +1,8 @@
-// Simple atomic token and API state storage using sqlite3
+// Simple atomic token and API state storage using node:sqlite
 // Used by OsmClient.js for token and API state storage
 
 import path from 'path';
-import { open } from 'sqlite';
-import sqlite3 from 'sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs';
 
 const DB_FILE = path.join(process.cwd(), 'cache', 'token.db');
@@ -17,52 +16,53 @@ try {
 }
 
 let db;
-let dbInitPromise;
+
+function setUpSchema(database) {
+    database.exec('PRAGMA journal_mode = WAL');
+    database.exec('PRAGMA busy_timeout = 5000');
+
+    database.exec(`CREATE TABLE IF NOT EXISTS token (
+        id INTEGER PRIMARY KEY CHECK (id = 0),
+        token TEXT NOT NULL
+    )`);
+
+    database.exec(`CREATE TABLE IF NOT EXISTS api_state (
+        id INTEGER PRIMARY KEY CHECK (id = 0),
+        LastCallTime TEXT NOT NULL,
+        TooManyRequests INTEGER NOT NULL,
+        RetryAfterSeconds INTEGER NOT NULL,
+        RetryAfterTime TEXT NOT NULL,
+        RateLimitLimit INTEGER,
+        RateLimitRemaining INTEGER,
+        RateLimitReset INTEGER,
+        Blocked INTEGER NOT NULL,
+        LastResponseBody TEXT
+    )`);
+
+    try {
+        database.exec('ALTER TABLE api_state ADD COLUMN LastResponseBody TEXT');
+        console.log('Migration: Added LastResponseBody column to api_state table');
+    } catch (e) {
+        if (!e.message.includes('duplicate column name')) {
+            console.error('Migration error:', e.message);
+        }
+    }
+}
 
 export function getDb() {
-    if (db) return Promise.resolve(db);
+    if (db) return db;
 
-    if (!dbInitPromise) {
-        dbInitPromise = open({
-            filename: DB_FILE,
-            driver: sqlite3.Database
-        }).then(async instance => {
-            db = instance;
-            await db.run('PRAGMA journal_mode = WAL');
-            await db.run('PRAGMA busy_timeout = 5000');
-
-            await db.run(`CREATE TABLE IF NOT EXISTS token (
-            id INTEGER PRIMARY KEY CHECK (id = 0),
-            token TEXT NOT NULL
-        )`);
-
-            await db.run(`CREATE TABLE IF NOT EXISTS api_state (
-            id INTEGER PRIMARY KEY CHECK (id = 0),
-            LastCallTime TEXT NOT NULL,
-            TooManyRequests INTEGER NOT NULL,
-            RetryAfterSeconds INTEGER NOT NULL,
-            RetryAfterTime TEXT NOT NULL,
-            RateLimitLimit INTEGER,
-            RateLimitRemaining INTEGER,
-            RateLimitReset INTEGER,
-            Blocked INTEGER NOT NULL,
-            LastResponseBody TEXT
-        )`);
-
-            try {
-                await db.run(`ALTER TABLE api_state ADD COLUMN LastResponseBody TEXT`);
-                console.log('Migration: Added LastResponseBody column to api_state table');
-            } catch (e) {
-                if (!e.message.includes('duplicate column name')) {
-                    console.error('Migration error:', e.message);
-                }
-            }
-
-            return db;
-        });
+    const database = new DatabaseSync(DB_FILE);
+    try {
+        setUpSchema(database);
+    } catch (e) {
+        database.close();
+        throw e;
     }
 
-    return dbInitPromise;
+    // Shared only once set up, so a failed setup is tried again on the next call
+    db = database;
+    return db;
 }
 
 export async function initTokenDb() {
@@ -70,33 +70,29 @@ export async function initTokenDb() {
 }
 
 export async function saveToken(token) {
-    const db = await getDb();
-    await db.run('INSERT OR REPLACE INTO token (id, token) VALUES (0, ?)', token);
+    getDb().prepare('INSERT OR REPLACE INTO token (id, token) VALUES (0, ?)').run(token);
 }
 
 export async function getToken() {
-    const db = await getDb();
-    const row = await db.get('SELECT token FROM token WHERE id = 0');
+    const row = getDb().prepare('SELECT token FROM token WHERE id = 0').get();
     return row ? { token: row.token } : null;
 }
 
 export async function clearToken() {
-    const db = await getDb();
-    await db.run('DELETE FROM token WHERE id = 0');
+    getDb().prepare('DELETE FROM token WHERE id = 0').run();
 }
 
 export async function clearTokenIfMatches(token) {
-    const db = await getDb();
-    await db.run('DELETE FROM token WHERE id = 0 AND token = ?', token);
+    getDb().prepare('DELETE FROM token WHERE id = 0 AND token = ?').run(token);
 }
 
 export async function saveApiState(apiState) {
-    const db = await getDb();
-    await db.run(
-        `INSERT OR REPLACE INTO api_state 
-            (id, LastCallTime, TooManyRequests, RetryAfterSeconds, RetryAfterTime, 
-             RateLimitLimit, RateLimitRemaining, RateLimitReset, Blocked, LastResponseBody) 
-            VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    getDb().prepare(
+        `INSERT OR REPLACE INTO api_state
+            (id, LastCallTime, TooManyRequests, RetryAfterSeconds, RetryAfterTime,
+             RateLimitLimit, RateLimitRemaining, RateLimitReset, Blocked, LastResponseBody)
+            VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
         apiState.LastCallTime.toISOString(),
         apiState.TooManyRequests ? 1 : 0,
         apiState.RetryAfterSeconds,
@@ -110,8 +106,7 @@ export async function saveApiState(apiState) {
 }
 
 export async function getApiState() {
-    const db = await getDb();
-    const row = await db.get('SELECT * FROM api_state WHERE id = 0');
+    const row = getDb().prepare('SELECT * FROM api_state WHERE id = 0').get();
     if (!row) {
         return null;
     }
@@ -129,12 +124,10 @@ export async function getApiState() {
 }
 
 export async function clearApiState() {
-    const db = await getDb();
-    await db.run('DELETE FROM api_state WHERE id = 0');
+    getDb().prepare('DELETE FROM api_state WHERE id = 0').run();
 }
 
 export async function clearAllState() {
-    const db = await getDb();
-    await db.run('DELETE FROM token WHERE id = 0');
-    await db.run('DELETE FROM api_state WHERE id = 0');
+    getDb().prepare('DELETE FROM token WHERE id = 0').run();
+    getDb().prepare('DELETE FROM api_state WHERE id = 0').run();
 }

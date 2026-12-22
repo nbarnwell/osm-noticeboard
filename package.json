@@ -33,14 +33,12 @@
     "express": "^4.21.1",
     "luxon": "^3.7.2",
     "node-fetch": "^3.3.2",
-    "qs": "^6.13.1",
-    "sqlite": "^5.1.1",
-    "sqlite3": "^5.1.7"
+    "qs": "^6.13.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"
   },
-  "overrides": {
-    "tar": "^7.5.7"
+  "engines": {
+    "node": ">=22.15.0"
   }
 }
