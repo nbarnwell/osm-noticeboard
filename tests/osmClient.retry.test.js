@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
+import path from 'path';
 import { OsmRequestError } from '../OsmClient.js';
 import { fakeState, ok, reply, setup } from './support/osmFakes.js';
 
@@ -144,3 +145,48 @@ test('a refused token request is not retried', async (t) => {
     assert.deepEqual(await client.getTerms(), { from: 'stale' });
     assert.equal(fetch.calls.length, 1);
 });
+
+test('staleSince is null after fresh data', async (t) => {
+    const { client } = setup(t, { replies: [ok({ a: 1 })] });
+
+    await client.getTerms();
+
+    assert.equal(client.staleSince, null);
+});
+
+test('staleSince is null after a cache file that has not expired', async (t) => {
+    const { client, writeCache } = setup(t);
+    writeCache('{"from":"cache"}');
+
+    await client.getTerms();
+
+    assert.equal(client.staleSince, null);
+});
+
+test('staleSince is when the stale data was saved', async (t) => {
+    const { client, cacheFile, writeCache } = setup(t, { state: fakeState({ apiState: { Blocked: true } }) });
+    writeCache('{"from":"stale"}', STALE);
+
+    await client.getTerms();
+
+    assert.deepEqual(client.staleSince, fs.statSync(cacheFile).mtime);
+});
+
+for (const olderFirst of [true, false]) {
+    test(`staleSince is the older time when the older file is read ${olderFirst ? 'first' : 'second'}`, async (t) => {
+        const { client, cacheDir, cacheFile, writeCache } = setup(t, { state: fakeState({ apiState: { Blocked: true } }) });
+        writeCache('{"from":"terms"}', STALE);
+        const configFile = path.join(cacheDir, 'api.php_action=getSectionConfig.json');
+        fs.writeFileSync(configFile, '{"from":"config"}');
+        const older = new Date(Date.now() - 3 * 60 * 60 * 1000);
+        fs.utimesSync(configFile, older, older);
+
+        const reads = [() => client.getSectionConfig(), () => client.getTerms()];
+        for (const read of olderFirst ? reads : reads.reverse()) {
+            await read();
+        }
+
+        assert.deepEqual(client.staleSince, fs.statSync(configFile).mtime);
+        assert.notDeepEqual(client.staleSince, fs.statSync(cacheFile).mtime);
+    });
+}

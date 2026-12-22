@@ -9,6 +9,7 @@ import { selectUpcomingEvents } from './upcomingEvents.js';
 import { getEvenings } from './evenings.js';
 import { readNow } from './nowParameter.js';
 import { handleError } from './errorHandler.js';
+import { sendOsmData } from './osmResponse.js';
 import { requireAdmin } from './adminAccess.js';
 import { getToken, getApiState, clearToken, clearApiState, clearAllState } from './appState.js';
 import { start } from 'repl';
@@ -137,11 +138,12 @@ app.get('/api/evenings', readNow, asyncHandler(async (req, res) => {
 
     console.log(`Fetching evenings for: ${now.toISO()}`);
 
-    const evenings = await getEvenings(new Queries(), now);
+    const queries = new Queries();
+    const evenings = await getEvenings(queries, now);
 
     console.log(`Returning ${evenings.length} evenings for: ${now.toISO()}`);
 
-    res.json(evenings);
+    sendOsmData(res, queries, evenings);
 }));
 
 app.get('/api/sections/:id', asyncHandler(async (req, res, next) => {
@@ -156,7 +158,7 @@ app.get('/api/sections/:id', asyncHandler(async (req, res, next) => {
         const sectionAdditionalInfo = startupInfo.data.globals.roles.find(r => r.sectionid == id);
         section.groupName = sectionAdditionalInfo?.groupname || section.groupname;
         section.sectionName = sectionAdditionalInfo?.sectionname || section.sectionname;
-        return res.json(section);
+        return sendOsmData(res, queries, section);
     } else {
         return next({ status: 404, message: `Section ${id} not found` }); // Pass the error to the next middleware
     }
@@ -173,7 +175,7 @@ app.get('/api/sections/:sectionId/terms/:termId/events', readNow, asyncHandler(a
 
     const events = (await queries.getEvents(sectionId, termId)).items;
 
-    return res.json(selectUpcomingEvents(events, term.startDate, res.locals.now));
+    return sendOsmData(res, queries, selectUpcomingEvents(events, term.startDate, res.locals.now));
 }));
 
 app.get('/api/diagnostics', asyncHandler(async (req, res) => {

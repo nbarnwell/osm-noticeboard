@@ -37,6 +37,15 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Updated:** 2026-12-22
 - **Next:** Needs someone at the Pi. Add `ADMIN_USERNAME` and `ADMIN_PASSWORD` to `~/osm-noticeboard.env`, run `scripts/update.sh`, check the board and `/diag.html` from another device, then close the issue. Same visit as #21, #31, #33 and #24.
 
+## Warn on the board when OSM data is out of date
+- **Type:** Quality
+- **Source:** GitHub #20
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/20-stale-data-warning.md
+- **Updated:** 2026-12-22
+- **Next:** Needs someone at the Pi. Push, run `scripts/update.sh` there, reload the kiosk page and check the board starts with no warning bar, then close the issue. Same visit as #21, #24, #27, #31 and #33.
+
 ## Show a friendly message when there is no next session
 - **Type:** Feature
 - **Source:** GitHub #24

@@ -5,6 +5,10 @@ export default class Queries {
         this.osmClient = new OsmClient();
     }
 
+    get staleSince() {
+        return this.osmClient.staleSince;
+    }
+
     getStartup = async function () {
         const res = await this.osmClient.getStartup();
         return res;

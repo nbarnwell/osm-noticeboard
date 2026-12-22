@@ -31,6 +31,7 @@ class OsmClient {
     #state;
     #retryDelayMs;
     #now;
+    #staleSince = null;
 
     constructor({
         fetch: fetchImpl = fetch,
@@ -53,6 +54,11 @@ class OsmClient {
         fs.promises.mkdir(this.CACHE_DIR, { recursive: true }).catch(console.error);
         // Ensure token DB exists
         this.#state.initTokenDb().catch(console.error);
+    }
+
+    // When the oldest out-of-date response returned by this client was saved, or null if there were none
+    get staleSince() {
+        return this.#staleSince;
     }
 
     async getStartup() {
@@ -122,6 +128,9 @@ class OsmClient {
             }
 
             console.warn(`OsmClient.#fetchAndCache: Using stale data for ${url}, ${stale.ageMinutes} minutes old`);
+            if (this.#staleSince === null || stale.savedAt < this.#staleSince) {
+                this.#staleSince = stale.savedAt;
+            }
             return stale.data;
         }
     }
@@ -171,7 +180,7 @@ class OsmClient {
         try {
             const stats = await fs.promises.stat(cacheFile);
             const data = JSON.parse(await fs.promises.readFile(cacheFile, 'utf-8'));
-            return { data, ageMinutes: Math.round((this.#now() - stats.mtimeMs) / 60_000) };
+            return { data, savedAt: stats.mtime, ageMinutes: Math.round((this.#now() - stats.mtimeMs) / 60_000) };
         } catch (error) {
             if (error.code !== 'ENOENT') {
                 console.error(`OsmClient.#readStaleCache: Unable to read cache file ${cacheFile}`, error);

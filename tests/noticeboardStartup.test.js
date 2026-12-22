@@ -40,7 +40,8 @@ function fakeElement() {
     };
 }
 
-const reply = (status, data) => ({
+const reply = (status, data, headers = {}) => ({
+    headers: new Headers(headers),
     ok: status === 200,
     status,
     statusText: status === 200 ? 'OK' : 'Internal Server Error',
@@ -77,6 +78,7 @@ function setup(t) {
         viewModel: null,
         evenings: [session],
         failing: {},
+        staleSince: {},
         requests: [],
         nowParams: {}
     };
@@ -107,7 +109,8 @@ function setup(t) {
         if (page.failing[pathname] === 'network') throw new TypeError('Failed to fetch');
         if (page.failing[pathname] === 'http') return reply(500);
         const data = pathname === '/api/evenings' ? page.evenings : responses[pathname];
-        return reply(200, structuredClone(data));
+        const staleSince = page.staleSince[pathname];
+        return reply(200, structuredClone(data), staleSince ? { 'OSM-Data-As-Of': staleSince } : {});
     });
 
     return page;
@@ -346,4 +349,121 @@ test('the message stays when a later refresh fails', async (t) => {
     await refresh(t);
 
     assert.equal(page.viewModel.showNoNextSession(), true);
+});
+
+const EVENINGS = '/api/evenings';
+const SECTION = '/api/sections/7';
+const EVENTS = '/api/sections/7/terms/3/events';
+
+// Built from local parts, so the expected text is the same in any time zone
+const savedAt = (day, hour, minute) => new Date(2026, 0, day, hour, minute).toISOString();
+
+const correctAsOf = (time) => "The noticeboard can't get updates from Online Scout Manager at the moment. "
+    + `This information was correct as of ${time}.`;
+const noProgramme = "The noticeboard can't get the programme from Online Scout Manager at the moment. "
+    + 'It will try again at 19:15.';
+
+test('there is no warning after a fresh load', async (t) => {
+    const page = setup(t);
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.dataWarning(), null);
+});
+
+test('saved evenings are shown with the time they were correct', async (t) => {
+    const page = setup(t);
+    page.staleSince[EVENINGS] = savedAt(13, 18, 45);
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.dataWarning(), correctAsOf('18:45 on Tuesday 13 January 2026'));
+    assertLoaded(page);
+});
+
+for (const oldestPath of [EVENINGS, SECTION, EVENTS]) {
+    test(`the warning gives the oldest time when it is on ${oldestPath}`, async (t) => {
+        const page = setup(t);
+        for (const path of [EVENINGS, SECTION, EVENTS]) {
+            page.staleSince[path] = savedAt(13, 18, 45);
+        }
+        page.staleSince[oldestPath] = savedAt(12, 9, 5);
+
+        await onContentLoaded();
+
+        assert.equal(page.viewModel.dataWarning(), correctAsOf('09:05 on Monday 12 January 2026'));
+    });
+}
+
+test('saved events alone are enough to show the warning', async (t) => {
+    const page = setup(t);
+    page.staleSince[EVENTS] = savedAt(13, 18, 45);
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.dataWarning(), correctAsOf('18:45 on Tuesday 13 January 2026'));
+});
+
+test('a failed first load says when it will try again', async (t) => {
+    const page = setup(t);
+    page.failing[EVENINGS] = 'http';
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.dataWarning(), noProgramme);
+});
+
+test('a failed refresh keeps the data and says when it was correct', async (t) => {
+    const page = setup(t);
+    await onContentLoaded();
+
+    page.failing[EVENINGS] = 'http';
+    await refresh(t);
+
+    assert.equal(page.viewModel.dataWarning(), correctAsOf('19:10 on Wednesday 14 January 2026'));
+    assert.equal(page.viewModel.currentSession()?.title(), 'Knots');
+});
+
+test('a failed refresh after a stale load keeps the original time', async (t) => {
+    const page = setup(t);
+    page.staleSince[EVENINGS] = savedAt(13, 18, 45);
+    await onContentLoaded();
+
+    page.failing[EVENINGS] = 'http';
+    await refresh(t);
+
+    assert.equal(page.viewModel.dataWarning(), correctAsOf('18:45 on Tuesday 13 January 2026'));
+});
+
+test('saved data with no sessions left is not called correct', async (t) => {
+    const page = setup(t);
+    page.evenings = [];
+    page.staleSince[EVENINGS] = savedAt(13, 18, 45);
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.dataWarning(), noProgramme);
+    assert.equal(page.viewModel.showNoNextSession(), false);
+});
+
+test('the warning goes away when fresh data follows a stale load', async (t) => {
+    const page = setup(t);
+    page.staleSince[EVENINGS] = savedAt(13, 18, 45);
+    await onContentLoaded();
+
+    page.staleSince = {};
+    await refresh(t);
+
+    assert.equal(page.viewModel.dataWarning(), null);
+});
+
+test('the warning goes away when fresh data follows a failed load', async (t) => {
+    const page = setup(t);
+    page.failing[EVENINGS] = 'http';
+    await onContentLoaded();
+
+    page.failing = {};
+    await refresh(t);
+
+    assert.equal(page.viewModel.dataWarning(), null);
 });

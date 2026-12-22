@@ -14,6 +14,10 @@ export default class IndexViewModel {
         this.upcomingEvents = ko.observable();
         // Stays false until a load succeeds, so the message can't show while loading or after a failure
         this.showNoNextSession = ko.observable(false);
+        // The text of the warning bar, or null when there is nothing to warn about
+        this.dataWarning = ko.observable(null);
+        // When the information on the board was correct, or null when it has none
+        this.dataAsOf = null;
     }
 
     /**
@@ -54,5 +58,21 @@ export default class IndexViewModel {
      */
     setUpcomingEvents(events) {
         this.upcomingEvents(events);
+    }
+
+    /**
+     * Set the text of the warning bar
+     * @param {string|null} text - The warning, or null to hide the bar
+     */
+    setDataWarning(text) {
+        this.dataWarning(text);
+    }
+
+    /**
+     * Set when the information on the board was correct
+     * @param {DateTime|null} time - The time, or null when the board has no information
+     */
+    setDataAsOf(time) {
+        this.dataAsOf = time;
     }
 }

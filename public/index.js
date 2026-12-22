@@ -25,7 +25,7 @@ async function get(path, params = {}) {
     throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
   }
 
-  return response.json();
+  return { data: await response.json(), staleSince: response.headers.get('OSM-Data-As-Of') };
 }
 
 // Format time in "HH:mm" 24-hour format
@@ -38,6 +38,29 @@ function formatTime(dateString) {
 function formatDate(dateString) {
   return DateTime.fromISO(dateString)
     .toFormat('dd/MM/yyyy');
+}
+
+function nextQuarterHour(now) {
+  return now.plus({ minutes: 15 - (now.minute % 15) }).startOf('minute');
+}
+
+// The server sends UTC ISO strings, which sort in date order
+function oldest(times) {
+  return times.filter(time => time !== null).sort()[0] ?? null;
+}
+
+/**
+ * The text for the warning bar when the board can't get up-to-date information
+ * @param {DateTime|null} dataAsOf - When the information shown was correct, or null if there is none
+ */
+function describeDataProblem(dataAsOf) {
+  if (dataAsOf === null) {
+    return "The noticeboard can't get the programme from Online Scout Manager at the moment. "
+      + `It will try again at ${nextQuarterHour(DateTime.now()).toFormat('HH:mm')}.`;
+  }
+
+  return "The noticeboard can't get updates from Online Scout Manager at the moment. "
+    + `This information was correct as of ${dataAsOf.toFormat("HH:mm 'on' cccc d MMMM yyyy", { locale: 'en-GB' })}.`;
 }
 
 /**
@@ -86,7 +109,7 @@ function logoUrl(sectionType) {
  */
 async function applyRandomBackground() {
   try {
-    const { url } = await get('api/background');
+    const { url } = (await get('api/background')).data;
     if (url) {
       document.body.style.backgroundImage = `url('${url}')`;
     }
@@ -104,7 +127,7 @@ function getBadgeFilename(badge) {
  * Fetch evenings and determine current/next sessions
  */
 async function fetchSessions(now) {
-  const evenings = await get('api/evenings', { now: now.toISO() });
+  const { data: evenings, staleSince } = await get('api/evenings', { now: now.toISO() });
   // Treat entries that have a start or end time of 00:00 as "unspecified time" and
   // sort them after entries with real times (people-entered). Preserve id tie-break.
   function isMidnight(iso) {
@@ -135,13 +158,15 @@ async function fetchSessions(now) {
     ? evenings.filter(x => x.sectionId === currentSession.sectionId && x.id !== currentSession.id && DateTime.fromISO(x.startDateTime) >= DateTime.fromISO(currentSession.startDateTime))[0]
     : evenings.filter(x => DateTime.fromISO(x.startDateTime) > now)[0];
 
-  return { currentSession, nextSession };
+  return { currentSession, nextSession, staleSince };
 }
 
 /**
  * Load session data and populate the view model
  */
-async function loadSessionData(viewModel, currentSession, nextSession, now) {
+async function loadSessionData(viewModel, currentSession, nextSession, now, sessionsStaleSince) {
+  const staleTimes = [sessionsStaleSince];
+
   // Build new view models first (to avoid flickering)
   let currentSessionViewModel = null;
   let nextSessionViewModel = null;
@@ -182,12 +207,14 @@ async function loadSessionData(viewModel, currentSession, nextSession, now) {
   
   // Load section and events
   if (currentSession != null || nextSession != null) {
-    const section = await get(`api/sections/${currentSession != null ? currentSession.sectionId : nextSession.sectionId}`);
+    const { data: section, staleSince: sectionStaleSince } = await get(`api/sections/${currentSession != null ? currentSession.sectionId : nextSession.sectionId}`);
+    staleTimes.push(sectionStaleSince);
     sectionViewModel = new SectionViewModel(toTitleCase(section.groupName), toTitleCase(section.sectionName), toTitleCase(section.sectionType), logoUrl(section.sectionType));
 
     if (section != null) {
       const termId = currentSession != null ? currentSession.termId : nextSession.termId;
-      const events = await get(`api/sections/${section.id}/terms/${termId}/events`, { now: now.toISO() });
+      const { data: events, staleSince: eventsStaleSince } = await get(`api/sections/${section.id}/terms/${termId}/events`, { now: now.toISO() });
+      staleTimes.push(eventsStaleSince);
       
       if (events && events.length > 0) {
         eventlist = new EventListViewModel();
@@ -198,12 +225,21 @@ async function loadSessionData(viewModel, currentSession, nextSession, now) {
     }
   }
   
+  const staleSince = oldest(staleTimes);
+  const hasSession = currentSessionViewModel !== null || nextSessionViewModel !== null;
+
+  // Saved data with no sessions left tells people nothing, so don't call it correct
+  const dataAsOf = staleSince === null ? DateTime.now() : hasSession ? DateTime.fromISO(staleSince) : null;
+
   // Now update the view model all at once (reduces flickering)
   viewModel.setCurrentSession(currentSessionViewModel);
   viewModel.setNextSession(nextSessionViewModel);
-  viewModel.setShowNoNextSession(nextSessionViewModel === null);
+  // Out-of-date data can't show that a new programme is on its way
+  viewModel.setShowNoNextSession(nextSessionViewModel === null && staleSince === null);
   viewModel.setCurrentSection(sectionViewModel);
   viewModel.setUpcomingEvents(eventlist);
+  viewModel.setDataAsOf(dataAsOf);
+  viewModel.setDataWarning(staleSince === null ? null : describeDataProblem(dataAsOf));
 }
 
 document.addEventListener("DOMContentLoaded", async function () {
@@ -245,7 +281,7 @@ async function reloadData(viewModel) {
 
     // Use the query parameter if present, otherwise use the current date
     const now = nowParam ? DateTime.fromISO(nowParam) : DateTime.now();
-    const { currentSession, nextSession } = await fetchSessions(now);
+    const { currentSession, nextSession, staleSince } = await fetchSessions(now);
 
     if (currentSession == null) {
       console.log(`No current session found matching timestamp ${now}`);
@@ -254,7 +290,7 @@ async function reloadData(viewModel) {
     }
 
     // Load the session data into the view model
-    await loadSessionData(viewModel, currentSession, nextSession, now);
+    await loadSessionData(viewModel, currentSession, nextSession, now, staleSince);
     
     // Update the page load timestamp
     setPageLoadTimestamp();
@@ -262,6 +298,7 @@ async function reloadData(viewModel) {
     console.log('[Noticeboard] Data reloaded successfully');
   } catch (error) {
     console.error('[Noticeboard] Error reloading data:', error);
+    viewModel.setDataWarning(describeDataProblem(viewModel.dataAsOf));
   }
 }
 
@@ -274,13 +311,12 @@ function setupAutoRefresh(viewModel) {
   function scheduleNextRefresh() {
     const now = DateTime.now();
 
-    // Calculate the next quarter-hour
-    const nextQuarterHour = now.plus({ minutes: 15 - (now.minute % 15) }).startOf('minute');
+    const nextRefresh = nextQuarterHour(now);
 
-    const timeUntilRefresh = nextQuarterHour.toMillis() - now.toMillis();
+    const timeUntilRefresh = nextRefresh.toMillis() - now.toMillis();
 
     console.log(
-      `[Noticeboard] Next auto-refresh scheduled at ${nextQuarterHour.toFormat('HH:mm')} (${Math.round(
+      `[Noticeboard] Next auto-refresh scheduled at ${nextRefresh.toFormat('HH:mm')} (${Math.round(
         timeUntilRefresh / 1000
       )}s)`
     );
