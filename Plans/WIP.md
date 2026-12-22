@@ -2,6 +2,15 @@
 
 Maintained by the wip skill. This is a snapshot of unfinished work, not an issue tracker.
 
+## Show the next session even when its term hasn't started
+- **Type:** Bug
+- **Source:** GitHub #33
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/33-next-session-across-terms.md
+- **Updated:** 2026-12-22
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there and check the board shows a next session, then close the issue. Same visit as #21 and #31.
+
 ## Stop packages running their own code during install
 - **Type:** Quality
 - **Source:** GitHub #21

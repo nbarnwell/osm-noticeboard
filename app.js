@@ -6,10 +6,10 @@ import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 import Queries from './Queries.js';
 import { selectUpcomingEvents } from './upcomingEvents.js';
+import { getEvenings } from './evenings.js';
 import { readNow } from './nowParameter.js';
 import { handleError } from './errorHandler.js';
 import { getToken, getApiState, clearToken, clearApiState, clearAllState } from './appState.js';
-import { DateTime } from 'luxon';
 import { start } from 'repl';
 
 const app = express();
@@ -116,46 +116,14 @@ app.get('/api/terms', asyncHandler(async (req, res) => {
 }));
 
 app.get('/api/evenings', readNow, asyncHandler(async (req, res) => {
-    const queries = new Queries();
-    const terms = await queries.getTerms();
-    
     const { now } = res.locals;
 
-    console.log(`Fetching evenings for current term: ${now.toISO()}`);
+    console.log(`Fetching evenings for: ${now.toISO()}`);
 
-    const evenings = (
-        await Promise.all(
-            terms.filter(term => DateTime.fromISO(term.startDate) <= now && DateTime.fromISO(term.endDate) >= now)
-                .map(async term => {
-                    const programme = await queries.getProgramme(term.sectionId, term.id);
-                    
-                    if (programme && Array.isArray(programme.items)) {
-                        return Promise.all(
-                            programme.items.map(async (evening) => {
-                                const programmeDetail = await queries.getProgrammeDetail(term.sectionId, term.id, evening.eveningid);
-                                const startDateTime = DateTime.fromISO(evening.meetingdate + 'T' + evening.starttime);
-                                const endDateTime = DateTime.fromISO(evening.meetingdate + 'T' + evening.endtime);
-                                return {
-                                    id: evening.eveningid,
-                                    sectionId: evening.sectionid,
-                                    termId: term.id,
-                                    title: evening.title,
-                                    startDateTime: startDateTime,
-                                    endDateTime: endDateTime,
-                                    notesForParents: evening.notesforparents,
-                                    parentsRequired: parseInt(evening.parentsrequired),
-                                    badgeLinks: programmeDetail.items[0].badgelinks
-                                };
-                            })
-                        );
-                    }
-                    return []; // Ensure we return an array even if there are no items
-                })
-        )
-    ).flat(); // Flatten the resulting array of arrays
-    
-    console.log(`Returning ${evenings.length} evenings for current date: ${now.toISO()}`);
-    
+    const evenings = await getEvenings(new Queries(), now);
+
+    console.log(`Returning ${evenings.length} evenings for: ${now.toISO()}`);
+
     res.json(evenings);
 }));
 

@@ -75,6 +75,7 @@ function setup(t) {
         clock: fakeElement(),
         timestamp: fakeElement(),
         viewModel: null,
+        evenings: [session],
         failing: {},
         requests: [],
         nowParams: {}
@@ -95,7 +96,6 @@ function setup(t) {
 
     const responses = {
         '/api/background': { url: '/images/background.jpg' },
-        '/api/evenings': [session],
         '/api/sections/7': { id: 7, groupName: '1ST TEST', sectionName: 'CUBS', sectionType: 'cubs' },
         '/api/sections/7/terms/3/events': []
     };
@@ -106,7 +106,8 @@ function setup(t) {
         page.nowParams[pathname] = searchParams.get('now');
         if (page.failing[pathname] === 'network') throw new TypeError('Failed to fetch');
         if (page.failing[pathname] === 'http') return reply(500);
-        return reply(200, structuredClone(responses[pathname]));
+        const data = pathname === '/api/evenings' ? page.evenings : responses[pathname];
+        return reply(200, structuredClone(data));
     });
 
     return page;
@@ -215,4 +216,52 @@ test('without a time in the page address, both are requested for the current tim
     await onContentLoaded();
 
     assertDataRequestedFor(page, START);
+});
+
+// The page is loaded at 19:10
+const sessionBetween = (title, startDateTime, endDateTime, overrides = {}) =>
+    ({ ...session, title, startDateTime, endDateTime, ...overrides });
+
+const nextTerm = sessionBetween('Next term', '2027-01-07T18:30:00', '2027-01-07T20:00:00', { id: 2, termId: 4 });
+
+test('an only session in a later term is shown as next, with its section\'s events', async (t) => {
+    const page = setup(t);
+    page.evenings = [{ ...nextTerm, sectionId: 7 }];
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.currentSession(), null);
+    assert.equal(page.viewModel.nextSession()?.title(), 'Next term');
+    assert.ok(page.requests.includes('/api/sections/7/terms/4/events'));
+});
+
+test('a session that ended 10 minutes ago is still the current one', async (t) => {
+    const page = setup(t);
+    page.evenings = [sessionBetween('Ended', '2026-01-14T18:00:00', '2026-01-14T19:00:00'), nextTerm];
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.currentSession()?.title(), 'Ended');
+});
+
+test('a session that ended 16 minutes ago gives way to the next one', async (t) => {
+    const page = setup(t);
+    page.evenings = [sessionBetween('Ended', '2026-01-14T18:00:00', '2026-01-14T18:54:00'), nextTerm];
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.currentSession(), null);
+    assert.equal(page.viewModel.nextSession()?.title(), 'Next term');
+});
+
+test('a session that has started takes over from one that ended 5 minutes ago', async (t) => {
+    const page = setup(t);
+    page.evenings = [
+        sessionBetween('Ended', '2026-01-14T18:00:00', '2026-01-14T19:05:00'),
+        sessionBetween('Running', '2026-01-14T19:00:00', '2026-01-14T20:30:00', { id: 3 })
+    ];
+
+    await onContentLoaded();
+
+    assert.equal(page.viewModel.currentSession()?.title(), 'Running');
 });
