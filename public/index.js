@@ -206,39 +206,13 @@ async function loadSessionData(viewModel, currentSession, nextSession) {
 }
 
 document.addEventListener("DOMContentLoaded", async function () {
-  // Parse the query string on the current page
-  const urlParams = new URLSearchParams(window.location.search);
-  const nowParam = urlParams.get('now');
-
-  // Use the query parameter if present, otherwise use the current date
-  const now = nowParam ? DateTime.fromISO(nowParam) : DateTime.now();
-
-  // Apply background in parallel with session fetch (CSS default shows until this completes)
-  const backgroundPromise = applyRandomBackground();
-
-  // Fetch sessions
-  const { currentSession, nextSession } = await fetchSessions(now);
-  await backgroundPromise;
-  
-  if (currentSession == null) {
-    console.log(`No current session found matching timestamp ${now}`);
-  } else {
-    console.log(`Current session found matching timestamp ${now}: ${currentSession.title}`);
-  }
-
-  // Find the relevant sessions
   const indexViewModel = new IndexViewModel();
 
-  // Load the session data into the view model
-  await loadSessionData(indexViewModel, currentSession, nextSession);
-
+  // None of this depends on the data, so a failed first load can't prevent it
   ko.applyBindings(indexViewModel);
-  
-  // Set the page load timestamp
-  setPageLoadTimestamp();
-  // Start ticking clock
   startClock();
-  
+  applyRandomBackground();
+
   // Add click handler to timestamp for manual refresh
   const timestampElement = document.getElementById('page-timestamp');
   if (timestampElement) {
@@ -247,7 +221,10 @@ document.addEventListener("DOMContentLoaded", async function () {
       await reloadData(indexViewModel);
     });
   }
-  
+
+  // Never rejects: errors are logged and the next refresh tries again
+  await reloadData(indexViewModel);
+
   // Set up auto-refresh functionality
   setupAutoRefresh(indexViewModel);
 });
@@ -268,7 +245,13 @@ async function reloadData(viewModel) {
     // Use the query parameter if present, otherwise use the current date
     const now = nowParam ? DateTime.fromISO(nowParam) : DateTime.now();
     const { currentSession, nextSession } = await fetchSessions(now);
-    
+
+    if (currentSession == null) {
+      console.log(`No current session found matching timestamp ${now}`);
+    } else {
+      console.log(`Current session found matching timestamp ${now}: ${currentSession.title}`);
+    }
+
     // Load the session data into the view model
     await loadSessionData(viewModel, currentSession, nextSession);
     

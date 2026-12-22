@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as luxon from 'luxon';
+
+// Just enough of the browser and Knockout to run the page script in Node
+function observable(initial) {
+    let value = initial;
+    return (...args) => {
+        if (args.length === 0) return value;
+        value = args[0];
+    };
+}
+
+function observableArray(initial = []) {
+    const array = observable(initial);
+    array.push = (item) => array().push(item);
+    return array;
+}
+
+let onContentLoaded;
+
+globalThis.luxon = luxon;
+globalThis.window = { location: { origin: 'http://localhost:3000', search: '' } };
+globalThis.document = {
+    addEventListener(name, handler) {
+        if (name === 'DOMContentLoaded') onContentLoaded = handler;
+    }
+};
+
+// Imported here rather than at the top, because the script uses the globals as soon as it runs
+await import('../public/index.js');
+
+function fakeElement() {
+    const listeners = {};
+    return {
+        style: {},
+        textContent: '',
+        listeners,
+        addEventListener(name, handler) { listeners[name] = handler; }
+    };
+}
+
+const reply = (status, data) => ({
+    ok: status === 200,
+    status,
+    statusText: status === 200 ? 'OK' : 'Internal Server Error',
+    json: async () => data,
+    text: async () => ''
+});
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+// Five minutes before a quarter hour, during the only session
+const START = new Date(2026, 0, 14, 19, 10);
+const UNTIL_REFRESH = 5 * 60 * 1000;
+
+const session = {
+    id: 1,
+    sectionId: 7,
+    termId: 3,
+    title: 'Knots',
+    startDateTime: '2026-01-14T18:30:00',
+    endDateTime: '2026-01-14T20:00:00',
+    badgeLinks: []
+};
+
+// A fresh page and server for each test. `failing` maps a URL path to 'http' or 'network'.
+function setup(t) {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: START });
+    for (const method of ['log', 'error']) {
+        t.mock.method(console, method, () => {});
+    }
+
+    const page = {
+        clock: fakeElement(),
+        timestamp: fakeElement(),
+        viewModel: null,
+        failing: {},
+        requests: []
+    };
+
+    globalThis.ko = {
+        observable,
+        observableArray,
+        computed: (read) => () => read(),
+        applyBindings(viewModel) {
+            assert.equal(page.viewModel, null, 'bindings applied twice');
+            page.viewModel = viewModel;
+        }
+    };
+
+    document.body = { style: {} };
+    document.getElementById = (id) => ({ 'page-clock': page.clock, 'page-timestamp': page.timestamp })[id] ?? null;
+
+    const responses = {
+        '/api/background': { url: '/images/background.jpg' },
+        '/api/evenings': [session],
+        '/api/sections/7': { id: 7, groupName: '1ST TEST', sectionName: 'CUBS', sectionType: 'cubs' },
+        '/api/sections/7/terms/3/events': []
+    };
+
+    t.mock.method(globalThis, 'fetch', async (url) => {
+        const { pathname } = new URL(url);
+        page.requests.push(pathname);
+        if (page.failing[pathname] === 'network') throw new TypeError('Failed to fetch');
+        if (page.failing[pathname] === 'http') return reply(500);
+        return reply(200, structuredClone(responses[pathname]));
+    });
+
+    return page;
+}
+
+async function refresh(t) {
+    t.mock.timers.tick(UNTIL_REFRESH);
+    await flush();
+}
+
+function assertStartedWithoutData(page) {
+    assert.ok(page.viewModel, 'bindings were not applied');
+    assert.match(page.clock.textContent, /^14\/01\/2026 19:10:00$/);
+    assert.equal(page.viewModel.currentSession(), undefined);
+    assert.equal(page.timestamp.textContent, '');
+}
+
+function assertLoaded(page) {
+    assert.equal(page.viewModel.currentSession()?.title(), 'Knots');
+    assert.match(page.timestamp.textContent, /^Loaded: /);
+}
+
+test('the page still starts when the first load gets an HTTP 500', async (t) => {
+    const page = setup(t);
+    page.failing['/api/evenings'] = 'http';
+
+    await onContentLoaded();
+
+    assertStartedWithoutData(page);
+});
+
+test('the next quarter-hour refresh recovers from a failed first load', async (t) => {
+    const page = setup(t);
+    page.failing['/api/evenings'] = 'http';
+    await onContentLoaded();
+
+    page.failing = {};
+    await refresh(t);
+
+    assertLoaded(page);
+});
+
+test('the page still starts when the first load cannot reach the server', async (t) => {
+    const page = setup(t);
+    page.failing['/api/evenings'] = 'network';
+
+    await onContentLoaded();
+
+    assertStartedWithoutData(page);
+});
+
+test('a failure part way through the first load is recovered by a later refresh', async (t) => {
+    const page = setup(t);
+    page.failing['/api/sections/7'] = 'http';
+
+    await onContentLoaded();
+    assertStartedWithoutData(page);
+
+    page.failing = {};
+    await refresh(t);
+
+    assertLoaded(page);
+});
+
+test('clicking the timestamp reloads after a failed first load', async (t) => {
+    const page = setup(t);
+    page.failing['/api/evenings'] = 'http';
+    await onContentLoaded();
+
+    page.failing = {};
+    await page.timestamp.listeners.click();
+
+    assertLoaded(page);
+});
+
+test('a successful first load shows the data without waiting for a refresh', async (t) => {
+    const page = setup(t);
+
+    await onContentLoaded();
+
+    assertLoaded(page);
+    assert.equal(page.requests.filter((path) => path === '/api/evenings').length, 1);
+    assert.equal(document.body.style.backgroundImage, "url('/images/background.jpg')");
+});

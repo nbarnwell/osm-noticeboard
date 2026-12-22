@@ -18,6 +18,8 @@
 
 Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, if a fresh copy can't be fetched, the saved one is served however old it is, and the log warns that it's using stale data. Network errors, timeouts and server errors are retried once. A 403 is retried once with a new token. When fewer than 5 API calls remain, the app waits for the rate limit to reset, for up to an hour.
 
+If the board can't load its data when the page first opens, it tries again at the next quarter hour.
+
 ## When deploying
 
 ### Updating an existing installation
