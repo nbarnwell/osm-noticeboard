@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 import Queries from './Queries.js';
+import { selectUpcomingEvents } from './upcomingEvents.js';
 import { getToken, getApiState, clearToken, clearApiState, clearAllState } from './appState.js';
 import { DateTime } from 'luxon';
 import { start } from 'repl';
@@ -201,17 +202,8 @@ app.get('/api/sections/:sectionId/terms/:termId/events', asyncHandler(async (req
     const term = (await queries.getTerms(sectionId)).filter(x => x.id === termId)[0];
 
     const events = (await queries.getEvents(sectionId, termId)).items;
-    events.sort((a, b) => DateTime.fromISO(a.date) < DateTime.fromISO(b.date));
-    const now = DateTime.now();
-    const today = DateTime.now().startOf('day');
-    const termStartDate = DateTime.fromISO(term.startDate);
-    const to = termStartDate.plus({ months: 6 });
-    const upcomingEvents = events.filter(x => {
-        const eventDate = DateTime.fromFormat(x.date, "dd/MM/yyyy");
-        return eventDate >= today && eventDate <= to;
-    }).slice(0, 5);
 
-    return res.json(upcomingEvents);
+    return res.json(selectUpcomingEvents(events, term.startDate));
 }));
 
 app.get('/api/diagnostics', asyncHandler(async (req, res) => {
