@@ -4,8 +4,8 @@ const MAX_EVENTS = 5;
 
 const parseEventDate = (event) => DateTime.fromFormat(event.date, 'dd/MM/yyyy');
 
-// The soonest events from today up to six months after the term starts, soonest first
-export function selectUpcomingEvents(events, termStartDate, now = DateTime.now()) {
+// The soonest events from the date of `now` up to six months after the term starts, soonest first
+export function selectUpcomingEvents(events, termStartDate, now) {
     const today = now.startOf('day');
     const to = DateTime.fromISO(termStartDate).plus({ months: 6 });
 

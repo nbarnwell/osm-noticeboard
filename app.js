@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 import Queries from './Queries.js';
 import { selectUpcomingEvents } from './upcomingEvents.js';
+import { readNow } from './nowParameter.js';
 import { getToken, getApiState, clearToken, clearApiState, clearAllState } from './appState.js';
 import { DateTime } from 'luxon';
 import { start } from 'repl';
@@ -117,24 +118,11 @@ app.get('/api/terms', asyncHandler(async (req, res) => {
     res.json(terms);
 }));
 
-app.get('/api/evenings', asyncHandler(async (req, res) => {
+app.get('/api/evenings', readNow, asyncHandler(async (req, res) => {
     const queries = new Queries();
     const terms = await queries.getTerms();
     
-    const nowParam = req.query.now;
-    let now;
-
-    if (nowParam === undefined) {
-        now = DateTime.now();
-    } else {
-        now = DateTime.fromISO(nowParam);
-        if (!now.isValid) {
-            return res.status(400).json({
-                error: "Invalid 'now' parameter",
-                message: `The 'now' query parameter must be a valid ISO 8601 date-time string, e.g. 2025-04-03T19:15:00. Current value: '${nowParam}'`
-            });
-        }
-    }
+    const { now } = res.locals;
 
     console.log(`Fetching evenings for current term: ${now.toISO()}`);
 
@@ -192,7 +180,7 @@ app.get('/api/sections/:id', asyncHandler(async (req, res, next) => {
     }
 }));
 
-app.get('/api/sections/:sectionId/terms/:termId/events', asyncHandler(async (req, res, next) => {
+app.get('/api/sections/:sectionId/terms/:termId/events', readNow, asyncHandler(async (req, res, next) => {
     const sectionId = parseInt(req.params.sectionId);
     const termId = parseInt(req.params.termId);
 
@@ -203,7 +191,7 @@ app.get('/api/sections/:sectionId/terms/:termId/events', asyncHandler(async (req
 
     const events = (await queries.getEvents(sectionId, termId)).items;
 
-    return res.json(selectUpcomingEvents(events, term.startDate));
+    return res.json(selectUpcomingEvents(events, term.startDate, res.locals.now));
 }));
 
 app.get('/api/diagnostics', asyncHandler(async (req, res) => {

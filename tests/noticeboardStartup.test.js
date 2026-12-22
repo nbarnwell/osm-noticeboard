@@ -76,7 +76,8 @@ function setup(t) {
         timestamp: fakeElement(),
         viewModel: null,
         failing: {},
-        requests: []
+        requests: [],
+        nowParams: {}
     };
 
     globalThis.ko = {
@@ -100,8 +101,9 @@ function setup(t) {
     };
 
     t.mock.method(globalThis, 'fetch', async (url) => {
-        const { pathname } = new URL(url);
+        const { pathname, searchParams } = new URL(url);
         page.requests.push(pathname);
+        page.nowParams[pathname] = searchParams.get('now');
         if (page.failing[pathname] === 'network') throw new TypeError('Failed to fetch');
         if (page.failing[pathname] === 'http') return reply(500);
         return reply(200, structuredClone(responses[pathname]));
@@ -188,4 +190,29 @@ test('a successful first load shows the data without waiting for a refresh', asy
     assertLoaded(page);
     assert.equal(page.requests.filter((path) => path === '/api/evenings').length, 1);
     assert.equal(document.body.style.backgroundImage, "url('/images/background.jpg')");
+});
+
+// Compared as instants, because the page adds milliseconds and an offset
+function assertDataRequestedFor(page, expected) {
+    for (const path of ['/api/evenings', '/api/sections/7/terms/3/events']) {
+        assert.equal(Date.parse(page.nowParams[path]), expected.getTime(), path);
+    }
+}
+
+test('the sessions and events are both requested for the time in the page address', async (t) => {
+    const page = setup(t);
+    window.location.search = '?now=2026-01-14T18:45:00';
+    t.after(() => { window.location.search = ''; });
+
+    await onContentLoaded();
+
+    assertDataRequestedFor(page, new Date(2026, 0, 14, 18, 45));
+});
+
+test('without a time in the page address, both are requested for the current time', async (t) => {
+    const page = setup(t);
+
+    await onContentLoaded();
+
+    assertDataRequestedFor(page, START);
 });

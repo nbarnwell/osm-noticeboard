@@ -141,7 +141,7 @@ async function fetchSessions(now) {
 /**
  * Load session data and populate the view model
  */
-async function loadSessionData(viewModel, currentSession, nextSession) {
+async function loadSessionData(viewModel, currentSession, nextSession, now) {
   // Build new view models first (to avoid flickering)
   let currentSessionViewModel = null;
   let nextSessionViewModel = null;
@@ -187,7 +187,7 @@ async function loadSessionData(viewModel, currentSession, nextSession) {
 
     if (section != null) {
       const termId = currentSession != null ? currentSession.termId : nextSession.termId;
-      const events = await get(`api/sections/${section.id}/terms/${termId}/events`);
+      const events = await get(`api/sections/${section.id}/terms/${termId}/events`, { now: now.toISO() });
       
       if (events && events.length > 0) {
         eventlist = new EventListViewModel();
@@ -253,7 +253,7 @@ async function reloadData(viewModel) {
     }
 
     // Load the session data into the view model
-    await loadSessionData(viewModel, currentSession, nextSession);
+    await loadSessionData(viewModel, currentSession, nextSession, now);
     
     // Update the page load timestamp
     setPageLoadTimestamp();
