@@ -236,11 +236,6 @@ app.post('/api/diagnostics/clear-cache', asyncHandler(async (req, res) => {
     res.status(200).json({ message: 'Cache cleared successfully', filesDeleted });
 }));
 
-app.delete('/api/cache', asyncHandler(async (req, res) => {
-    // TODO: Delete any stored cache files so they will be re-fetched by the next operation
-    res.status(200).json({ message: 'Cache cleared successfully' });
-}));
-
 app.use(handleError);
 
 app.listen(port, () => {
