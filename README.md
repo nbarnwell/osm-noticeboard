@@ -32,6 +32,18 @@ On the Pi, run:
 
 It makes the checkout match `origin/main`, reinstalls dependencies, records the version and restarts the service. It stops without changing anything if there is no `osm-noticeboard` service (so it can't reset a development checkout by accident) or if tracked files have been edited. Local commits are discarded. If a step fails, the service is not restarted.
 
+The script restarts the server but not Chromium, so reload the kiosk page (or reboot the Pi) after an update.
+
+On a 32-bit Raspberry Pi OS, the first install, or one that changes `sqlite3` or moves to a new major Node version, can take a long time (about 13 minutes on a Raspberry Pi 3), because `sqlite3` is compiled from source with almost no output. Don't interrupt it or reboot. To check on it, run this in another terminal:
+
+```bash
+ps -C cc1,cc1plus,make,npm -o pid,etime,time,%cpu,args | cut -c1-120
+```
+
+If `TIME` is going up for `cc1` or `cc1plus`, it is still compiling. Stopping the kiosk with `systemctl --user stop osm-noticeboard-kiosk` frees memory; afterwards, start it again with `systemctl --user start osm-noticeboard-kiosk`.
+
+If `node_modules` is broken, you can repair it by running `npm ci` by hand. This compiles `sqlite3` again.
+
 ### Configuring on a [[Raspberry Pi]] for the first time
 
 - Enable wifi
@@ -91,7 +103,7 @@ It makes the checkout match `origin/main`, reinstalls dependencies, records the 
     ```
 - Clone the repo to `~/osm-noticeboard`
     - `git clone git@github-osmnoticeboard:your-github-username-here/osm-noticeboard.git`
-- Perform `npm install`
+- Perform `npm install` (this can be slow on a 32-bit OS: see the note under [Updating an existing installation](#updating-an-existing-installation))
 - Run `npm run update-version` (this writes the current version of the app to a file so it can be displayed on the UI and should be re-run on each upgrade)
 - Create an .env file for the OSM API credentials
     

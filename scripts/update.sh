@@ -40,7 +40,10 @@ main() {
     git reset --hard origin/main
 
     echo "==> Installing dependencies"
-    npm ci
+    # Not 'npm ci': it deletes node_modules, so sqlite3 is compiled from source
+    # on every run where there's no ready-made binary (32-bit Raspberry Pi OS),
+    # which is very slow. 'npm install' keeps the copy that's already built.
+    npm install
 
     echo "==> Recording the version"
     npm run update-version
