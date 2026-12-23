@@ -13,14 +13,9 @@ export default class EventListViewModel {
 
     /**
      * Add an event to the list
-     * @param {string} title - Event title
-     * @param {string} date - Event date
-     * @param {string} startTime - Event start time
-     * @param {string} endTime - Event end time
-     * @param {string} location - Event location
-     * @param {string} cost - Event cost
+     * @param {object} event - The details EventViewModel takes
      */
-    addEvent(title, date, startTime, endTime, location, cost) {
-        this.eventList.push(new EventViewModel(title, date, startTime, endTime, location, cost));
+    addEvent(event) {
+        this.eventList.push(new EventViewModel(event));
     }
 }

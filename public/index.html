@@ -109,6 +109,27 @@
             height: 6rem;
         }
 
+        /* This logo has no margin of its own, unlike the section logos */
+        img.sectionLogo[src$="scouts-logo.png"] {
+            padding: 1rem;
+        }
+
+        /* The section logos are white, so they need a dark background */
+        .section-strip {
+            background-color: #00A794;
+            color: white;
+        }
+
+        .section-strip img {
+            height: 2.5rem;
+        }
+
+        .badge-image {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+        }
+
         .badge-container {
             display: flex;
             gap: 10px;
@@ -134,6 +155,41 @@
             white-space: normal;
             word-break: break-word;
             text-wrap: wrap;
+        }
+
+        /* Two sessions share the board, so their cards take less height */
+        .compact .badge-image,
+        .compact .badge {
+            width: 25px;
+            height: 25px;
+        }
+
+        /* There's no room for the badge's name */
+        .compact .badge {
+            padding: 0;
+            border-width: 1px;
+            font-size: 0;
+        }
+
+        .compact .description {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .list-group-item.ongoing-event {
+            background-color: rgba(0, 167, 148, 0.18);
+            border-left: 4px solid #00A794;
+        }
+
+        .on-now-label {
+            background-color: #006F62;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: bold;
+            padding: 0.1rem 0.4rem;
+            border-radius: 0.25rem;
         }
 
         .settings-toggle {
@@ -274,7 +330,7 @@
         <img class="sectionLogo" data-bind="attr: { src: sectionLogo, alt: sectionType }">
         <div>
             <h2 data-bind="text: groupName"></h2>
-            <h3 data-bind="text: sectionName"></h3>
+            <h3 data-bind="text: sectionName, visible: sectionName"></h3>
         </div>
     </div>
 
@@ -283,41 +339,62 @@
         <div class="data-warning" role="status" data-bind="text: dataWarning"></div>
         <!-- /ko -->
         <div class="row g-4">
-            <!-- ko if: currentSession -->
+            <!-- ko foreach: currentSessions -->
             <!-- Now Section -->
             <div class="col-sm-6 col-lg-4 flex-grow-1">
-                <div data-bind="with: currentSession">
-                    <div class="card shadow-sm">
-                        <div class="card-body">
-                            <h5 class="card-title">Now:</h5>
-                            <h3 data-bind="text: title, attr: { alt: id }" class="card-subtitle mb-2 text-primary"></h3>
-                            <!--<p>Meeting ID: <span data-bind="text: id"></span></p>-->
-                            <p class="card-text">
-                                <p>
-                                    <span class="fw-bold">Time:</span>
-                                    <span data-bind="text: startTime"></span> until
-                                    <span data-bind="text: endTime"></span> on
-                                    <span data-bind="text: date"></span>
-                                </p>
-                                <p data-bind="visible: showParentsRequired">
-                                    <span class="fw-bold">Parents helpers required:</span>
-                                    <span data-bind="text: parentsRequired"></span>
-                                </p>
-                                <p class="whitespace-preserved" data-bind="text: notesForParents"></p>
+                <div class="card shadow-sm" data-bind="css: { compact: $parent.showingTwo() }">
+                    <!-- ko if: section -->
+                    <div class="card-header section-strip d-flex align-items-center gap-3" data-bind="with: section">
+                        <img data-bind="attr: { src: sectionLogo, alt: sectionType }">
+                        <span class="fs-4 fw-bold" data-bind="text: sectionName"></span>
+                    </div>
+                    <!-- /ko -->
+                    <div class="card-body">
+                        <h5 class="card-title">Now:</h5>
+                        <h3 data-bind="text: title, attr: { alt: id }" class="card-subtitle mb-2 text-primary"></h3>
+                        <!--<p>Meeting ID: <span data-bind="text: id"></span></p>-->
+                        <p class="card-text">
+                            <p>
+                                <span class="fw-bold">Time:</span>
+                                <!-- ko if: hasTime -->
+                                <span data-bind="text: startTime"></span> until
+                                <span data-bind="text: endTime"></span> on
+                                <!-- /ko -->
+                                <!-- ko ifnot: hasTime -->
+                                No time set in OSM on
+                                <!-- /ko -->
+                                <span data-bind="text: date"></span>
                             </p>
-                        </div>
-                        <div class="card-footer text-muted">
-                            <div class="badge-container" data-bind="foreach: badges">
-                                <div>
-                                    <img data-bind="
-                                        attr: { src: badgeImage, alt: badgeName },
-                                        visible: imageLoaded,
-                                        event: { error: onImageError }"
-                                        style="width: 100px; height: 100px; border-radius: 50%;" />
+                            <!-- ko if: location -->
+                            <p>
+                                <span class="fw-bold">Location:</span>
+                                <span data-bind="text: location"></span>
+                            </p>
+                            <!-- /ko -->
+                            <p data-bind="visible: showParentsRequired">
+                                <span class="fw-bold">Parents helpers required:</span>
+                                <span data-bind="text: parentsRequired"></span>
+                            </p>
+                            <p class="description whitespace-preserved" data-bind="text: notesForParents"></p>
+                        </p>
+                        <!-- ko if: nextTime -->
+                        <p class="mb-0">
+                            <span class="fw-bold">Next time:</span>
+                            <span data-bind="text: nextTime"></span>
+                        </p>
+                        <!-- /ko -->
+                    </div>
+                    <div class="card-footer text-muted">
+                        <div class="badge-container" data-bind="foreach: badges">
+                            <div>
+                                <img data-bind="
+                                    attr: { src: badgeImage, alt: badgeName },
+                                    visible: imageLoaded,
+                                    event: { error: onImageError }"
+                                    class="badge-image" />
 
-                                    <!-- Show the fallback circle if image failed -->
-                                    <div class="badge" data-bind="visible: !imageLoaded(), text: badgeName"></div>
-                                </div>
+                                <!-- Show the fallback circle if image failed -->
+                                <div class="badge" data-bind="visible: !imageLoaded(), text: badgeName"></div>
                             </div>
                         </div>
                     </div>
@@ -337,15 +414,26 @@
                             <p class="card-text">
                                 <p>
                                     <span class="fw-bold">Time:</span>
+                                    <!-- ko if: hasTime -->
                                     <span data-bind="text: startTime"></span> until
                                     <span data-bind="text: endTime"></span> on
+                                    <!-- /ko -->
+                                    <!-- ko ifnot: hasTime -->
+                                    No time set in OSM on
+                                    <!-- /ko -->
                                     <span data-bind="text: date"></span>
                                 </p>
+                                <!-- ko if: location -->
+                                <p>
+                                    <span class="fw-bold">Location:</span>
+                                    <span data-bind="text: location"></span>
+                                </p>
+                                <!-- /ko -->
                                 <p data-bind="visible: showParentsRequired">
                                     <span class="fw-bold">Parents helpers required:</span>
                                     <span data-bind="text: parentsRequired"></span>
                                 </p>
-                                <p class="whitespace-preserved" data-bind="text: notesForParents"></p>
+                                <p class="description whitespace-preserved" data-bind="text: notesForParents"></p>
                             </p>
                         </div>
                         <div class="card-footer text-muted">
@@ -355,7 +443,7 @@
                                         attr: { src: badgeImage, alt: badgeName },
                                         visible: imageLoaded,
                                         event: { error: onImageError }"
-                                        style="width: 100px; height: 100px; border-radius: 50%;" />
+                                        class="badge-image" />
 
                                     <!-- Show the fallback circle if image failed -->
                                     <div class="badge" data-bind="visible: !imageLoaded(), text: badgeName"></div>
@@ -387,16 +475,18 @@
                         <div class="card-body">
                             <h5 class="card-title fw-bold text-primary">Upcoming Events</h5>
                             <ul class="list-group list-group-flush" data-bind="foreach: eventList">
-                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <li class="list-group-item d-flex justify-content-between align-items-center"
+                                    data-bind="css: { 'ongoing-event': ongoing }">
                                     <div>
                                         <div class="fw-bold" data-bind="text: title">Event Title</div>
+                                        <!-- ko if: ongoing -->
+                                        <span class="on-now-label">On now</span>
+                                        <!-- /ko -->
                                         <div class="text-muted small fw-light" data-bind="text: location">Location</div>
                                     </div>
                                     <div class="text-end">
                                         <div class="text-muted small">
-                                            <span data-bind="text: date">DD/MM/YYYY</span>
-                                            <span data-bind="text: formattedStartTime">00:00</span>
-                                            - <span data-bind="text: formattedEndTime">00:00</span>
+                                            <span data-bind="text: when">DD/MM/YYYY 00:00 - 00:00</span>
                                         </div>
                                         <div class="text-muted small" data-bind="text: formattedCost">Cost</div>
                                     </div>

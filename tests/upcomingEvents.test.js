@@ -53,12 +53,72 @@ test('leaves out an event with an unreadable date without disturbing the rest', 
     assert.deepEqual(datesOf(selected), ['28/01/2026', '01/03/2026']);
 });
 
-test('returns the original event objects and does not change the input', () => {
-    const events = eventsOn('01/03/2026', '28/01/2026');
-    const original = [...events];
+test('copies the event\'s fields and does not change the input', () => {
+    const events = [{ name: 'Camp', date: '28/01/2026' }];
+    const original = structuredClone(events);
 
     const selected = select(events);
 
     assert.deepEqual(events, original);
-    assert.equal(selected[0], original[1]);
+    assert.deepEqual(selected, [{ name: 'Camp', date: '28/01/2026', ongoing: false }]);
+});
+
+// A weekend from Friday 18:00 to Sunday 14:00
+const camp = { date: '10/07/2026', enddate: '12/07/2026', starttime: '18:00:00', endtime: '14:00:00' };
+
+// Whether the event is listed at `when`, and if so whether it is under way
+function stateAt(event, when) {
+    const [selected] = selectUpcomingEvents([event], '2026-04-13', DateTime.fromISO(when));
+    return selected ? (selected.ongoing ? 'on' : 'coming') : 'gone';
+}
+
+const assertStates = (event, expected) => {
+    for (const [when, state] of Object.entries(expected)) {
+        assert.equal(stateAt(event, when), state, when);
+    }
+};
+
+test('an event over several days stays until it ends, and is ongoing while on', () => {
+    assertStates(camp, {
+        '2026-07-10T17:59': 'coming',
+        '2026-07-10T18:00': 'on',
+        '2026-07-11T12:00': 'on',
+        '2026-07-12T13:59': 'on',
+        '2026-07-12T14:00': 'on',
+        '2026-07-12T14:01': 'gone'
+    });
+});
+
+test('without an end date, or with one before the start, an event ends the day it starts', () => {
+    for (const enddate of [null, '', '09/07/2026']) {
+        assertStates({ ...camp, enddate, endtime: '20:00:00' }, {
+            '2026-07-10T19:59': 'on',
+            '2026-07-10T20:01': 'gone'
+        });
+    }
+});
+
+test('without an end time, or with 00:00, an event ends at the end of its last day', () => {
+    for (const endtime of [null, '', '00:00:00']) {
+        assertStates({ ...camp, endtime }, {
+            '2026-07-12T23:59': 'on',
+            '2026-07-13T00:00': 'gone'
+        });
+    }
+});
+
+test('an end that is not after the start is taken as the end of the day', () => {
+    for (const endtime of ['18:00:00', '09:00:00']) {
+        assertStates({ ...camp, enddate: '10/07/2026', endtime }, {
+            '2026-07-10T23:59': 'on',
+            '2026-07-11T00:00': 'gone'
+        });
+    }
+});
+
+test('without a start time, an event is under way from the start of its first day', () => {
+    assertStates({ ...camp, starttime: null }, {
+        '2026-07-09T23:59': 'coming',
+        '2026-07-10T00:00': 'on'
+    });
 });

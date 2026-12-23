@@ -16,6 +16,13 @@
 
 1. Run `npm test` (the tests don't call Online Scout Manager)
 
+## What the board shows
+
+- **Sessions on now.** Up to two can be shown side by side, so that two sections meeting at once can each see their own. A session stays up for 15 minutes after it ends, unless another is running.
+- **Location.** A session with no location in OSM counts as being at the hut, and goes before any with a location. So leave the location empty for meetings at the hut.
+- **Missing times.** A session without a start or end time in OSM shows all day, marked "No time set in OSM", until its times are set there.
+- **Events.** The next five are listed. Each stays until it ends, and is highlighted while it is on. With two sessions showing, both sections' events are listed together.
+
 ## When Online Scout Manager is unavailable
 
 Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, if a fresh copy can't be fetched, the saved one is served however old it is, and the log warns that it's using stale data. Network errors, timeouts and server errors are retried once. If the retry fails too, the app stops trying OSM for up to 30 seconds and uses saved responses straight away, so the board isn't left blank while every request fails in turn. It also waits less time for an answer (3 seconds rather than 10) when it has a saved response to use instead. A 403 is retried once with a new token. When fewer than 5 API calls remain, the app waits for the rate limit to reset, for up to an hour. The group and section names in the header are optional: if only they can't be loaded, the board still shows the programme, without the gold bar.

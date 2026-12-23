@@ -5,6 +5,8 @@ import IndexViewModel from './IndexViewModel.js';
 import SectionViewModel from './SectionViewModel.js';
 import SessionViewModel from './SessionViewModel.js';
 import toTitleCase from './Text.js';
+import { isUntimed, selectSessions } from './sessionSelection.js';
+import mergeEvents from './mergeEvents.js';
 
 const { DateTime } = luxon;
 
@@ -128,114 +130,115 @@ function getBadgeFilename(badge) {
  */
 async function fetchSessions(now) {
   const { data: evenings, staleSince } = await get('api/evenings', { now: now.toISO() });
-  // Treat entries that have a start or end time of 00:00 as "unspecified time" and
-  // sort them after entries with real times (people-entered). Preserve id tie-break.
-  function isMidnight(iso) {
-    const dt = DateTime.fromISO(iso);
-    return dt.isValid && dt.hour === 0 && dt.minute === 0 && dt.second === 0;
-  }
+  return { ...selectSessions(evenings, now), staleSince };
+}
 
-  evenings.sort((a, b) => {
-    const aIsMid = isMidnight(a.startDateTime) || isMidnight(a.endDateTime);
-    const bIsMid = isMidnight(b.startDateTime) || isMidnight(b.endDateTime);
-
-    if (aIsMid !== bIsMid) return aIsMid ? 1 : -1;
-
-    const aMs = DateTime.fromISO(a.startDateTime).toMillis();
-    const bMs = DateTime.fromISO(b.startDateTime).toMillis();
-
-    return (aMs - bMs) || (a.id - b.id);
+function toSessionViewModel(session, extras = {}) {
+  const viewModel = new SessionViewModel({
+    id: session.id,
+    title: session.title,
+    date: formatDate(session.startDateTime),
+    startTime: formatTime(session.startDateTime),
+    endTime: formatTime(session.endDateTime),
+    notesForParents: session.notesForParents,
+    parentsRequired: session.parentsRequired,
+    location: session.location,
+    hasTime: !isUntimed(session),
+    ...extras
   });
 
-  let currentSession = evenings.filter(x => DateTime.fromISO(x.startDateTime) <= now && DateTime.fromISO(x.endDateTime) >= now)[0];
-
-  if (!currentSession) {
-    currentSession = evenings.filter(x => DateTime.fromISO(x.startDateTime) <= now && DateTime.fromISO(x.endDateTime).plus({ minutes: 15 }) >= now)[0];
+  for (const badge of session.badgeLinks) {
+    viewModel.addBadge(new BadgeViewModel(badge.sectionLongName, badge.badgetypeLongName, badge.badgeLongName, getBadgeFilename(badge)));
   }
 
-  const nextSession = 
-    currentSession != null 
-    ? evenings.filter(x => x.sectionId === currentSession.sectionId && x.id !== currentSession.id && DateTime.fromISO(x.startDateTime) >= DateTime.fromISO(currentSession.startDateTime))[0]
-    : evenings.filter(x => DateTime.fromISO(x.startDateTime) > now)[0];
+  return viewModel;
+}
 
-  return { currentSession, nextSession, staleSince };
+// One line for a session card. Null hides it.
+function describeNextTime(next, staleSince) {
+  if (next === null) {
+    // Out-of-date data can't show that a new programme is on its way
+    return staleSince === null ? 'New programme coming soon' : null;
+  }
+
+  const time = isUntimed(next) ? '' : ` ${formatTime(next.startDateTime)}`;
+  return `${formatDate(next.startDateTime)}${time} - ${next.title}`;
+}
+
+// The section of a session and its events, for that session's term
+async function loadSection({ sectionId, termId }, now) {
+  const { data: section, staleSince: sectionStaleSince } = await get(`api/sections/${sectionId}`);
+  const { data: events, staleSince: eventsStaleSince } = await get(`api/sections/${section.id}/terms/${termId}/events`, { now: now.toISO() });
+
+  // Keyed by the session's ID for the section: OSM gives that as text, and the section's as a number
+  return { sectionId, section, events, staleTimes: [sectionStaleSince, eventsStaleSince] };
+}
+
+function toSectionViewModel(section) {
+  return new SectionViewModel(toTitleCase(section.groupName), toTitleCase(section.sectionName), toTitleCase(section.sectionType), logoUrl(section.sectionType));
 }
 
 /**
  * Load session data and populate the view model
  */
-async function loadSessionData(viewModel, currentSession, nextSession, now, sessionsStaleSince) {
-  const staleTimes = [sessionsStaleSince];
+async function loadSessionData(viewModel, { current, next, staleSince: sessionsStaleSince }, now) {
+  const showingTwo = current.length > 1;
+
+  // The sessions that decide which sections the board is about
+  const featured = current.length > 0 ? current.map(({ session }) => session) : next ? [next] : [];
+  const sessionBySection = new Map(featured.map(session => [session.sectionId, session]));
+  const loaded = await Promise.all([...sessionBySection.values()].map(session => loadSection(session, now)));
+  const sectionById = new Map(loaded.map(({ sectionId, section }) => [sectionId, section]));
+  const staleTimes = [sessionsStaleSince, ...loaded.flatMap(result => result.staleTimes)];
 
   // Build new view models first (to avoid flickering)
-  let currentSessionViewModel = null;
-  let nextSessionViewModel = null;
   let sectionViewModel = null;
-  let eventlist = null;
-  
-  // Build current session if exists
-  if (currentSession != null) {
-    currentSessionViewModel = 
-      new SessionViewModel(
-        currentSession.id,
-        currentSession.title,
-        formatDate(currentSession.startDateTime),
-        `${formatTime(currentSession.startDateTime)}`,
-        `${formatTime(currentSession.endDateTime)}`,
-        currentSession.notesForParents,
-        currentSession.parentsRequired);
-    for (const badge of currentSession.badgeLinks) {
-      currentSessionViewModel.addBadge(new BadgeViewModel(badge.sectionLongName, badge.badgetypeLongName, badge.badgeLongName, getBadgeFilename(badge)));
-    }
+  if (showingTwo) {
+    const groupName = toTitleCase(sectionById.get(featured[0].sectionId).groupName);
+    sectionViewModel = new SectionViewModel(groupName, '', 'Scouts', '/images/scouts-logo.png');
+  } else if (loaded.length > 0) {
+    sectionViewModel = toSectionViewModel(loaded[0].section);
   }
-  
-  // Build next session if exists
-  if (nextSession != null) {
-    nextSessionViewModel = 
-      new SessionViewModel(
-        nextSession.id,
-        nextSession.title,
-        formatDate(nextSession.startDateTime),
-        `${formatTime(nextSession.startDateTime)}`,
-        `${formatTime(nextSession.endDateTime)}`,
-        nextSession.notesForParents,
-        nextSession.parentsRequired);
-    for (const badge of nextSession.badgeLinks) {
-      nextSessionViewModel.addBadge(new BadgeViewModel(badge.sectionLongName, badge.badgetypeLongName, badge.badgeLongName, getBadgeFilename(badge)));
-    }
-  }
-  
-  // Load section and events
-  if (currentSession != null || nextSession != null) {
-    const { data: section, staleSince: sectionStaleSince } = await get(`api/sections/${currentSession != null ? currentSession.sectionId : nextSession.sectionId}`);
-    staleTimes.push(sectionStaleSince);
-    sectionViewModel = new SectionViewModel(toTitleCase(section.groupName), toTitleCase(section.sectionName), toTitleCase(section.sectionType), logoUrl(section.sectionType));
 
-    if (section != null) {
-      const termId = currentSession != null ? currentSession.termId : nextSession.termId;
-      const { data: events, staleSince: eventsStaleSince } = await get(`api/sections/${section.id}/terms/${termId}/events`, { now: now.toISO() });
-      staleTimes.push(eventsStaleSince);
-      
-      if (events && events.length > 0) {
-        eventlist = new EventListViewModel();
-        for (const evt of events) {
-          eventlist.addEvent(evt.name, evt.date, evt.starttime, evt.endtime, evt.location, evt.cost);
-        }
-      }
+  const currentSessionViewModels = current.map(({ session, next: sectionNext }) => toSessionViewModel(session, showingTwo
+    ? {
+      section: toSectionViewModel(sectionById.get(session.sectionId)),
+      nextTime: describeNextTime(sectionNext, oldest(staleTimes))
+    }
+    : {}));
+
+  // With two sessions, each card gives its own next time instead
+  const nextSessionViewModel = !showingTwo && next ? toSessionViewModel(next) : null;
+
+  let eventlist = null;
+  const events = mergeEvents(loaded.map(result => result.events));
+  if (events.length > 0) {
+    eventlist = new EventListViewModel();
+    for (const evt of events) {
+      eventlist.addEvent({
+        title: evt.name,
+        date: evt.date,
+        endDate: evt.enddate,
+        startTime: evt.starttime,
+        endTime: evt.endtime,
+        location: evt.location,
+        cost: evt.cost,
+        ongoing: evt.ongoing
+      });
     }
   }
-  
+
   const staleSince = oldest(staleTimes);
-  const hasSession = currentSessionViewModel !== null || nextSessionViewModel !== null;
+  const hasSession = featured.length > 0;
 
   // Saved data with no sessions left tells people nothing, so don't call it correct
   const dataAsOf = staleSince === null ? DateTime.now() : hasSession ? DateTime.fromISO(staleSince) : null;
 
   // Now update the view model all at once (reduces flickering)
-  viewModel.setCurrentSession(currentSessionViewModel);
+  viewModel.setCurrentSessions(currentSessionViewModels);
   viewModel.setNextSession(nextSessionViewModel);
   // Out-of-date data can't show that a new programme is on its way
-  viewModel.setShowNoNextSession(nextSessionViewModel === null && staleSince === null);
+  viewModel.setShowNoNextSession(!showingTwo && nextSessionViewModel === null && staleSince === null);
   viewModel.setCurrentSection(sectionViewModel);
   viewModel.setUpcomingEvents(eventlist);
   viewModel.setDataAsOf(dataAsOf);
@@ -281,16 +284,17 @@ async function reloadData(viewModel) {
 
     // Use the query parameter if present, otherwise use the current date
     const now = nowParam ? DateTime.fromISO(nowParam) : DateTime.now();
-    const { currentSession, nextSession, staleSince } = await fetchSessions(now);
+    const sessions = await fetchSessions(now);
 
-    if (currentSession == null) {
+    if (sessions.current.length === 0) {
       console.log(`No current session found matching timestamp ${now}`);
     } else {
-      console.log(`Current session found matching timestamp ${now}: ${currentSession.title}`);
+      const titles = sessions.current.map(({ session }) => session.title).join(', ');
+      console.log(`Current sessions found matching timestamp ${now}: ${titles}`);
     }
 
     // Load the session data into the view model
-    await loadSessionData(viewModel, currentSession, nextSession, now, staleSince);
+    await loadSessionData(viewModel, sessions, now);
     
     // Update the page load timestamp
     setPageLoadTimestamp();

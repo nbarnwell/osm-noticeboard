@@ -161,6 +161,28 @@ test('in a later term, uses an evening at 00:00 when there is nothing else', asy
     assert.deepEqual(idsOf(evenings), [23]);
 });
 
+test('gives a time left empty in OSM as midnight', async () => {
+    const queries = fakeQueries([AUTUMN], {
+        1: { items: [meeting(12, '2026-12-17', { starttime: null, endtime: '' })] }
+    });
+
+    const [evening] = await getEvenings(queries, MID_TERM);
+
+    assert.equal(evening.startDateTime.toMillis(), at('2026-12-17T00:00').toMillis());
+    assert.equal(evening.endDateTime.toMillis(), at('2026-12-17T00:00').toMillis());
+});
+
+test('passes the location through, with a blank one as null', async () => {
+    const queries = fakeQueries([AUTUMN], {
+        1: { items: [' Gheluvelt Park ', '  ', undefined].map((location, index) =>
+            ({ ...meeting(11 + index, '2026-12-17'), location })) }
+    });
+
+    const evenings = await getEvenings(queries, MID_TERM);
+
+    assert.deepEqual(evenings.map(evening => evening.location), ['Gheluvelt Park', null, null]);
+});
+
 test('returns a meeting on the evening of the term\'s last day', async () => {
     const queries = fakeQueries([AUTUMN], { 1: { items: [meeting(13, '2026-12-20')] } });
 

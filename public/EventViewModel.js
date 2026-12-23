@@ -4,26 +4,34 @@
 export default class EventViewModel {
     /**
      * Create a new event view model
-     * @param {string} title - Event title
-     * @param {string} date - Event date
-     * @param {string} startTime - Event start time
-     * @param {string} endTime - Event end time
-     * @param {string} location - Event location
-     * @param {string} cost - Event cost
+     * @param {object} event
+     * @param {string} event.title - Event title
+     * @param {string} event.date - Start date
+     * @param {string|null} event.endDate - End date
+     * @param {string|null} event.startTime - Start time
+     * @param {string|null} event.endTime - End time
+     * @param {string} event.location - Event location
+     * @param {string} event.cost - Event cost
+     * @param {boolean} event.ongoing - Whether it is under way
      */
-    constructor(title, date, startTime, endTime, location, cost) {
+    constructor({ title, date, endDate, startTime, endTime, location, cost, ongoing }) {
         this.title = ko.observable(title);
         this.date = ko.observable(date);
+        this.endDate = ko.observable(endDate);
         this.startTime = ko.observable(startTime);
-
-        this.formattedStartTime = ko.computed(() => {
-            return this.startTime().substring(0, 5);
-        });
-
         this.endTime = ko.observable(endTime);
+        this.ongoing = ko.observable(ongoing);
 
-        this.formattedEndTime = ko.computed(() => {
-            return this.endTime().substring(0, 5);
+        // OSM leaves out any of the end date and the times
+        this.when = ko.computed(() => {
+            const shortTime = (time) => time?.substring(0, 5);
+            const join = (parts, separator) => parts.filter(Boolean).join(separator);
+            const lastDay = this.endDate() !== this.date() ? this.endDate() : null;
+
+            return join([
+                join([this.date(), shortTime(this.startTime())], ' '),
+                join([lastDay, shortTime(this.endTime())], ' ')
+            ], ' - ');
         });
 
         this.location = ko.observable(location);

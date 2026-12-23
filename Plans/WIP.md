@@ -99,7 +99,17 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Branch:** main
 - **Plan:** Plans/3-split-app-js.md
 - **Updated:** 2026-12-23
-- **Next:** Needs a push, then someone at the Pi. Run `scripts/update.sh` there, check the board and `/diag.html` load, then close the issue. Same visit as the other Pi checks.
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, check the board and `/diag.html` load, then close the issue. Same visit as the other Pi checks.
+
+## Show up to two sessions at once, and keep ongoing events listed
+- **Type:** Feature
+- **Source:** GitHub #7
+- **Status:** Blocked
+- **Priority:** Ahead of quality work (user's decision)
+- **Branch:** main
+- **Plan:** Plans/7-two-current-sessions.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page, check the board loads and looks right, then close the issue. Same visit as the other Pi checks.
 
 ## Show a friendly message when there is no next session
 - **Type:** Feature

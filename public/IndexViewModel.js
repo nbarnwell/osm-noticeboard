@@ -9,7 +9,8 @@ export default class IndexViewModel {
      */
     constructor() {
         this.currentSection = ko.observable();
-        this.currentSession = ko.observable();
+        this.currentSessions = ko.observable([]);
+        this.showingTwo = ko.computed(() => this.currentSessions().length > 1);
         this.nextSession = ko.observable();
         this.upcomingEvents = ko.observable();
         // Stays false until a load succeeds, so the message can't show while loading or after a failure
@@ -29,11 +30,11 @@ export default class IndexViewModel {
     }
 
     /**
-     * Set the current session
-     * @param {SessionViewModel} session - Session view model
+     * Set the current sessions
+     * @param {SessionViewModel[]} sessions - Session view models, at most two
      */
-    setCurrentSession(session) {
-        this.currentSession(session);
+    setCurrentSessions(sessions) {
+        this.currentSessions(sessions);
     }
 
     /**

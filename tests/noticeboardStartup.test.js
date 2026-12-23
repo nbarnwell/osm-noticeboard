@@ -57,7 +57,7 @@ const UNTIL_REFRESH = 5 * 60 * 1000;
 
 const session = {
     id: 1,
-    sectionId: 7,
+    sectionId: '7',
     termId: 3,
     title: 'Knots',
     startDateTime: '2026-01-14T18:30:00',
@@ -81,6 +81,8 @@ function setup(t) {
         staleSince: {},
         requests: [],
         nowParams: {},
+        events: [],
+        otherEvents: [],
         section: { id: 7, groupName: '1ST TEST', sectionName: 'CUBS', sectionType: 'cubs' }
     };
 
@@ -100,7 +102,9 @@ function setup(t) {
     const responses = {
         '/api/background': { url: '/images/background.jpg' },
         '/api/sections/7': page.section,
-        '/api/sections/7/terms/3/events': []
+        '/api/sections/7/terms/3/events': page.events,
+        '/api/sections/8': { id: 8, groupName: '1ST TEST', sectionName: 'SCOUTS', sectionType: 'scouts' },
+        '/api/sections/8/terms/5/events': page.otherEvents
     };
 
     t.mock.method(globalThis, 'fetch', async (url) => {
@@ -125,12 +129,12 @@ async function refresh(t) {
 function assertStartedWithoutData(page) {
     assert.ok(page.viewModel, 'bindings were not applied');
     assert.match(page.clock.textContent, /^14\/01\/2026 19:10:00$/);
-    assert.equal(page.viewModel.currentSession(), undefined);
+    assert.deepEqual(page.viewModel.currentSessions(), []);
     assert.equal(page.timestamp.textContent, '');
 }
 
 function assertLoaded(page) {
-    assert.equal(page.viewModel.currentSession()?.title(), 'Knots');
+    assert.equal(page.viewModel.currentSessions()[0]?.title(), 'Knots');
     assert.match(page.timestamp.textContent, /^Loaded: /);
 }
 
@@ -230,11 +234,11 @@ const nextTerm = sessionBetween('Next term', '2027-01-07T18:30:00', '2027-01-07T
 
 test('an only session in a later term is shown as next, with its section\'s events', async (t) => {
     const page = setup(t);
-    page.evenings = [{ ...nextTerm, sectionId: 7 }];
+    page.evenings = [{ ...nextTerm }];
 
     await onContentLoaded();
 
-    assert.equal(page.viewModel.currentSession(), null);
+    assert.deepEqual(page.viewModel.currentSessions(), []);
     assert.equal(page.viewModel.nextSession()?.title(), 'Next term');
     assert.ok(page.requests.includes('/api/sections/7/terms/4/events'));
 });
@@ -245,7 +249,7 @@ test('a session that ended 10 minutes ago is still the current one', async (t) =
 
     await onContentLoaded();
 
-    assert.equal(page.viewModel.currentSession()?.title(), 'Ended');
+    assert.equal(page.viewModel.currentSessions()[0]?.title(), 'Ended');
 });
 
 test('a session that ended 16 minutes ago gives way to the next one', async (t) => {
@@ -254,7 +258,7 @@ test('a session that ended 16 minutes ago gives way to the next one', async (t) 
 
     await onContentLoaded();
 
-    assert.equal(page.viewModel.currentSession(), null);
+    assert.deepEqual(page.viewModel.currentSessions(), []);
     assert.equal(page.viewModel.nextSession()?.title(), 'Next term');
 });
 
@@ -267,7 +271,7 @@ test('a session that has started takes over from one that ended 5 minutes ago', 
 
     await onContentLoaded();
 
-    assert.equal(page.viewModel.currentSession()?.title(), 'Running');
+    assert.equal(page.viewModel.currentSessions()[0]?.title(), 'Running');
 });
 
 test('with no sessions at all, the message is shown and the load is timestamped', async (t) => {
@@ -277,7 +281,7 @@ test('with no sessions at all, the message is shown and the load is timestamped'
     await onContentLoaded();
 
     assert.equal(page.viewModel.showNoNextSession(), true);
-    assert.equal(page.viewModel.currentSession(), null);
+    assert.deepEqual(page.viewModel.currentSessions(), []);
     assert.equal(page.viewModel.nextSession(), null);
     assert.match(page.timestamp.textContent, /^Loaded: /);
 });
@@ -288,7 +292,7 @@ test('the message is shown beside a running session that has nothing after it', 
     await onContentLoaded();
 
     assert.equal(page.viewModel.showNoNextSession(), true);
-    assert.equal(page.viewModel.currentSession()?.title(), 'Knots');
+    assert.equal(page.viewModel.currentSessions()[0]?.title(), 'Knots');
 });
 
 test('the message is not shown when the running session has one after it', async (t) => {
@@ -433,7 +437,7 @@ test('a failed refresh keeps the data and says when it was correct', async (t) =
     await refresh(t);
 
     assert.equal(page.viewModel.dataWarning(), correctAsOf('19:10 on Wednesday 14 January 2026'));
-    assert.equal(page.viewModel.currentSession()?.title(), 'Knots');
+    assert.equal(page.viewModel.currentSessions()[0]?.title(), 'Knots');
 });
 
 test('a failed refresh after a stale load keeps the original time', async (t) => {
@@ -478,4 +482,98 @@ test('the warning goes away when fresh data follows a failed load', async (t) =>
     await refresh(t);
 
     assert.equal(page.viewModel.dataWarning(), null);
+});
+
+const otherSession = sessionBetween('Pioneering', '2026-01-14T19:00:00', '2026-01-14T20:30:00',
+    { id: 3, sectionId: '8', termId: 5 });
+const cubsNext = sessionBetween('Cooking', '2026-01-21T18:30:00', '2026-01-21T20:00:00', { id: 4 });
+
+const event = (name, date, extra = {}) =>
+    ({ name, date, enddate: date, starttime: '10:00:00', endtime: '12:00:00', ...extra });
+
+async function loadTwo(t, setupPage = () => {}) {
+    const page = setup(t);
+    page.evenings = [session, otherSession, cubsNext];
+    setupPage(page);
+    await onContentLoaded();
+    return page;
+}
+
+const cardsOf = (page) => page.viewModel.currentSessions();
+
+test('two sessions at once are both shown, each with its section', async (t) => {
+    const page = await loadTwo(t);
+
+    assert.deepEqual(cardsOf(page).map((card) => card.title()), ['Knots', 'Pioneering']);
+    assert.deepEqual(cardsOf(page).map((card) => card.section().sectionName()), ['Cubs', 'Scouts']);
+    assert.equal(cardsOf(page)[1].section().sectionLogo(), '/images/sections/scouts.png');
+});
+
+test('with two sessions, the header has the group name and Scouts logo only', async (t) => {
+    const page = await loadTwo(t);
+
+    const header = page.viewModel.currentSection();
+    assert.equal(header.groupName(), '1st Test');
+    assert.equal(header.sectionName(), '');
+    assert.equal(header.sectionLogo(), '/images/scouts-logo.png');
+});
+
+test('with two sessions, there is no next card or message about a new programme', async (t) => {
+    const page = await loadTwo(t);
+
+    assert.equal(page.viewModel.nextSession(), null);
+    assert.equal(page.viewModel.showNoNextSession(), false);
+});
+
+test('each of two sessions says when its section meets next', async (t) => {
+    const page = await loadTwo(t);
+
+    assert.deepEqual(cardsOf(page).map((card) => card.nextTime()),
+        ['21/01/2026 18:30 - Cooking', 'New programme coming soon']);
+});
+
+test('a next session without times is given by date alone', async (t) => {
+    const page = await loadTwo(t, (page) => {
+        page.evenings = [session, otherSession,
+            { ...cubsNext, startDateTime: '2026-01-21T00:00:00', endDateTime: '2026-01-21T00:00:00' }];
+    });
+
+    assert.equal(cardsOf(page)[0].nextTime(), '21/01/2026 - Cooking');
+});
+
+test('stale data does not claim that a new programme is coming', async (t) => {
+    const page = await loadTwo(t, (page) => {
+        page.staleSince['/api/sections/8'] = savedAt(13, 18, 45);
+    });
+
+    assert.deepEqual(cardsOf(page).map((card) => card.nextTime()), ['21/01/2026 18:30 - Cooking', null]);
+});
+
+test('the warning gives the oldest time when it is on the second section\'s events', async (t) => {
+    const page = await loadTwo(t, (page) => {
+        page.staleSince['/api/evenings'] = savedAt(13, 18, 45);
+        page.staleSince['/api/sections/8/terms/5/events'] = savedAt(12, 9, 5);
+    });
+
+    assert.equal(page.viewModel.dataWarning(), correctAsOf('09:05 on Monday 12 January 2026'));
+});
+
+test('both sections\' events are merged', async (t) => {
+    const page = await loadTwo(t, (page) => {
+        page.events.push(event('Camp', '01/03/2026'), event('Gala', '01/02/2026'));
+        page.otherEvents.push(event('Hike', '15/02/2026'), event('Gala', '01/02/2026'));
+    });
+
+    assert.deepEqual(page.viewModel.upcomingEvents().eventList().map((item) => item.title()),
+        ['Gala', 'Hike', 'Camp']);
+});
+
+test('an event without times does not stop the board loading', async (t) => {
+    const page = setup(t);
+    page.events.push(event('Camp', '01/03/2026', { starttime: null, endtime: null }));
+
+    await onContentLoaded();
+
+    assertLoaded(page);
+    assert.equal(page.viewModel.upcomingEvents().eventList()[0].when(), '01/03/2026');
 });

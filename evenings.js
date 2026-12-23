@@ -56,6 +56,9 @@ async function findNextEvening(queries, terms, now) {
     return null;
 }
 
+// A time left empty in OSM means the same as 00:00: it hasn't been set
+const meetingTime = (date, time) => DateTime.fromISO(date + 'T' + (time || '00:00:00'));
+
 async function getTermEvenings(queries, term) {
     const programme = await queries.getProgramme(term.sectionId, term.id);
 
@@ -68,8 +71,9 @@ async function getTermEvenings(queries, term) {
         sectionId: evening.sectionid,
         termId: term.id,
         title: evening.title,
-        startDateTime: DateTime.fromISO(evening.meetingdate + 'T' + evening.starttime),
-        endDateTime: DateTime.fromISO(evening.meetingdate + 'T' + evening.endtime),
+        startDateTime: meetingTime(evening.meetingdate, evening.starttime),
+        endDateTime: meetingTime(evening.meetingdate, evening.endtime),
+        location: evening.location?.trim() || null,
         notesForParents: evening.notesforparents,
         parentsRequired: parseInt(evening.parentsrequired)
     }));
