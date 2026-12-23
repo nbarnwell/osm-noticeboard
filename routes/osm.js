@@ -2,6 +2,7 @@ import express from 'express';
 import { selectUpcomingEvents } from '../upcomingEvents.js';
 import { getEvenings } from '../evenings.js';
 import { getSection } from '../sections.js';
+import { getSessionSummary } from '../sessionSummary.js';
 import { readNow } from '../nowParameter.js';
 import { sendOsmData } from '../osmResponse.js';
 import { asyncHandler } from '../asyncHandler.js';
@@ -32,6 +33,13 @@ export function osmRoutes({ createQueries }) {
         console.log(`Returning ${evenings.length} evenings for: ${now.toISO()}`);
 
         sendOsmData(res, queries, evenings);
+    }));
+
+    router.get('/session-summary', readNow, asyncHandler(async (req, res) => {
+        const queries = createQueries();
+        const summary = await getSessionSummary(queries, res.locals.now, req.query.term);
+
+        sendOsmData(res, queries, summary);
     }));
 
     router.get('/sections/:id', asyncHandler(async (req, res, next) => {

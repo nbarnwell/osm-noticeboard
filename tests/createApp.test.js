@@ -17,7 +17,7 @@ function fakeQueries(overrides = {}) {
         getTerms: async () => TERMS,
         getTermsRaw: async () => RAW_TERMS,
         getSections: async () => [{ id: 2, name: 'Cubs', group: 'First' }],
-        getSectionNames: async () => new Map(),
+        getSectionNames: async () => [],
         getEvents: async () => ({ items: [] }),
         ...overrides
     };
@@ -161,6 +161,53 @@ test('evenings refuses a date it cannot read', async (t) => {
     const { origin } = await serve(t);
 
     assert.equal((await fetch(`${origin}/api/evenings?now=rubbish`)).status, 400);
+});
+
+test('the session summary needs no login', async (t) => {
+    const { origin } = await serve(t, { createQueries: () => fakeQueries({ getTerms: async () => [] }) });
+
+    const response = await fetch(`${origin}/api/session-summary`);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('osm-data-as-of'), null);
+    assert.deepEqual(await response.json(), { term: null, previous: null, next: null, sections: [], weeks: [] });
+});
+
+test('the session summary says when its data is out of date', async (t) => {
+    const staleSince = new Date('2026-12-01T10:00:00Z');
+    const { origin } = await serve(t, {
+        createQueries: () => fakeQueries({ staleSince, getTerms: async () => [] })
+    });
+
+    const response = await fetch(`${origin}/api/session-summary`);
+
+    assert.equal(response.headers.get('osm-data-as-of'), staleSince.toISOString());
+});
+
+test('the session summary refuses a date it cannot read', async (t) => {
+    const { origin } = await serve(t);
+
+    assert.equal((await fetch(`${origin}/api/session-summary?now=rubbish`)).status, 400);
+});
+
+test('the session summary shows the term asked for', async (t) => {
+    const term = (id, startDate, endDate) => ({ id, sectionId: 2, name: `Term ${id}`, startDate, endDate });
+    const { origin } = await serve(t, {
+        createQueries: () => fakeQueries({
+            getTerms: async () => [term(1, '2027-01-04', '2027-02-12'), term(2, '2027-02-22', '2027-03-26')],
+            getProgramme: async () => ({ items: [] })
+        })
+    });
+    const summary = async (query) => (await fetch(`${origin}/api/session-summary?now=2027-01-13T12:00:00${query}`)).json();
+
+    assert.equal((await summary('')).term.name, 'Term 1');
+    assert.equal((await summary('&term=2027-02-22')).term.name, 'Term 2');
+});
+
+test('the session summary page is served', async (t) => {
+    const { origin } = await serve(t);
+
+    assert.equal((await fetch(`${origin}/sessions.html`)).status, 200);
 });
 
 test('events in the date range are returned and ones before now left out', async (t) => {

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link href="vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link href="vendor/nunito-sans/400.css" rel="stylesheet">
+    <link href="vendor/nunito-sans/700.css" rel="stylesheet">
+    <script src="vendor/luxon/luxon.min.js"></script>
+    <script src="vendor/knockout/knockout-latest.js"></script>
+
+    <title>Session summary</title>
+
+    <style>
+        body {
+            font-family: 'Nunito Sans', sans-serif !important;
+            background-color: #F7F7F7;
+            overflow-wrap: anywhere;
+        }
+
+        header {
+            background-color: #006F62;
+            color: white;
+            overflow-wrap: normal;
+        }
+
+        header h1 {
+            font-size: 1.25rem;
+        }
+
+        header .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            min-width: 2.5rem;
+            min-height: 2.5rem;
+        }
+
+        .header-links {
+            gap: 0.5rem;
+        }
+
+        /* There's no room for the terms' names on a phone, but screen readers still get them */
+        @media (max-width: 575.98px) {
+            header h1 {
+                font-size: 1rem;
+            }
+
+            .header-links {
+                gap: 0.25rem;
+            }
+
+            .term-name {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                margin: -1px;
+                overflow: hidden;
+                clip: rect(0, 0, 0, 0);
+                white-space: nowrap;
+            }
+        }
+
+        .week {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+            gap: 0.5rem;
+        }
+
+        .box {
+            background-color: white;
+            border: 1px solid #CCC;
+            border-radius: 0.5rem;
+            padding: 0.5rem;
+        }
+
+        .box.none {
+            background-color: #EEE;
+            border: 2px dashed #999;
+            color: #555;
+        }
+
+        .box.outsideTerm {
+            background-color: transparent;
+            border-color: #DDD;
+            color: #767676;
+        }
+
+        .section-line {
+            font-size: 0.875rem;
+            color: #555;
+        }
+
+        .session-title {
+            display: block;
+            color: inherit;
+            font-size: 1.15rem;
+            font-weight: bold;
+            text-decoration: none;
+        }
+
+        .session-title:hover {
+            color: inherit;
+            text-decoration: underline;
+        }
+
+        .session-title:focus-visible {
+            outline: 3px solid #006F62;
+            outline-offset: 2px;
+        }
+
+        .on-now {
+            background-color: rgba(0, 167, 148, 0.18);
+            border-left: 4px solid #00A794;
+            padding: 0.25rem 0.4rem;
+        }
+
+        .on-now-label {
+            background-color: #006F62;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: bold;
+            padding: 0.1rem 0.4rem;
+            border-radius: 0.25rem;
+        }
+
+        .warning {
+            background-color: #FFD873;
+            border-radius: 0.25rem;
+            padding: 0 0.4rem;
+            margin-top: 0.25rem;
+        }
+    </style>
+</head>
+
+<body>
+    <header class="sticky-top px-2 px-sm-3 py-2 mb-3">
+        <div class="header-links d-flex justify-content-between align-items-center">
+            <h1 class="fw-bold text-nowrap mb-0 me-auto">Session summary</h1>
+            <!-- ko with: links -->
+            <nav class="header-links d-flex" aria-label="Other terms">
+                <!-- ko with: previous -->
+                <a class="btn btn-outline-light btn-sm" data-bind="attr: { href: href }">
+                    <span aria-hidden="true">&larr;</span>
+                    <span class="term-name" data-bind="text: name"></span>
+                </a>
+                <!-- /ko -->
+                <!-- ko with: next -->
+                <a class="btn btn-outline-light btn-sm" data-bind="attr: { href: href }">
+                    <span class="term-name" data-bind="text: name"></span>
+                    <span aria-hidden="true">&rarr;</span>
+                </a>
+                <!-- /ko -->
+            </nav>
+            <!-- /ko -->
+            <a class="btn btn-outline-light btn-sm text-nowrap" href="./">Noticeboard</a>
+        </div>
+    </header>
+
+    <main class="container-fluid pb-3">
+        <!-- ko if: state() === 'loading' -->
+        <p role="status">Getting the sessions from Online Scout Manager&hellip;</p>
+        <!-- /ko -->
+
+        <!-- ko if: state() === 'failed' -->
+        <p class="alert alert-danger" role="alert">Couldn't get the sessions from Online Scout Manager. Try again later.</p>
+        <!-- /ko -->
+
+        <!-- ko if: state() === 'loaded' -->
+        <!-- ko if: staleWarning -->
+        <p class="alert alert-warning" role="alert" data-bind="text: staleWarning"></p>
+        <!-- /ko -->
+
+        <!-- ko ifnot: term -->
+        <p>There are no terms in Online Scout Manager.</p>
+        <!-- /ko -->
+
+        <!-- ko if: term -->
+        <h2 class="h5 fw-bold" data-bind="text: term"></h2>
+        <!-- /ko -->
+
+        <!-- ko foreach: weeks -->
+        <section class="mb-3">
+            <h3 class="h6 fw-bold" data-bind="text: heading"></h3>
+            <div class="week" data-bind="foreach: boxes">
+                <div class="box" data-bind="css: status">
+                    <h4 class="section-line mb-1" data-bind="text: section"></h4>
+                    <!-- ko if: note -->
+                    <div data-bind="text: note"></div>
+                    <!-- /ko -->
+                    <!-- ko foreach: sessions -->
+                    <div class="position-relative mb-2" data-bind="css: { 'on-now': onNow }">
+                        <!-- ko if: onNow -->
+                        <div><span class="on-now-label">On now</span></div>
+                        <!-- /ko -->
+                        <a class="session-title stretched-link" data-bind="text: title, attr: { href: href }"></a>
+                        <div class="small" data-bind="text: when"></div>
+                        <!-- ko foreach: warnings -->
+                        <div class="warning small" data-bind="text: $data"></div>
+                        <!-- /ko -->
+                    </div>
+                    <!-- /ko -->
+                </div>
+            </div>
+        </section>
+        <!-- /ko -->
+
+        <!-- /ko -->
+
+        <p class="small text-secondary">Changes made in Online Scout Manager can take up to 15 minutes to show here.</p>
+    </main>
+
+    <script src="sessions.js" type="module"></script>
+</body>
+
+</html>

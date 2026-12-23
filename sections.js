@@ -7,7 +7,20 @@ export async function getSection(queries, id) {
         return null;
     }
 
-    const names = await findNames(queries, id);
+    return withNames(section, await loadNames(queries));
+}
+
+// Every section, with its names
+export async function getAllSections(queries) {
+    const sections = await queries.getSections();
+    const names = await loadNames(queries);
+
+    return sections.map(section => withNames(section, names));
+}
+
+function withNames(section, allNames) {
+    const names = allNames.find(x => x.id === section.id);
+
     return {
         ...section,
         groupName: names?.groupName || section.groupName,
@@ -15,11 +28,11 @@ export async function getSection(queries, id) {
     };
 }
 
-async function findNames(queries, id) {
+async function loadNames(queries) {
     try {
-        return (await queries.getSectionNames()).find(x => x.id === id);
+        return await queries.getSectionNames();
     } catch (error) {
-        console.warn(`Showing section ${id} without its name: ${error.message}`);
-        return undefined;
+        console.warn(`Showing sections without their names: ${error.message}`);
+        return [];
     }
 }

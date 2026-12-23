@@ -593,3 +593,21 @@ test('an event without times does not stop the board loading', async (t) => {
     assertLoaded(page);
     assert.equal(page.viewModel.upcomingEvents().eventList()[0].when(), '01/03/2026');
 });
+
+// The page is loaded on 14 January 2026 at 19:10
+for (const [description, search, expected] of [
+    ['no time', '', null],
+    ['an invalid time', '?now=rubbish', null],
+    ['a time to come', '?now=2027-01-12T18:31', 'Showing the board as it will be at 18:31 on Tuesday 12 January 2027.'],
+    ['a time gone by', '?now=2026-01-13T18:31', 'Showing the board as it was at 18:31 on Tuesday 13 January 2026.']
+]) {
+    test(`with ${description} in the page address, the preview bar is right`, async (t) => {
+        const page = setup(t);
+        window.location.search = search;
+        t.after(() => { window.location.search = ''; });
+
+        await onContentLoaded();
+
+        assert.equal(page.viewModel.previewTime(), expected);
+    });
+}

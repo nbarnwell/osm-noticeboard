@@ -1,9 +1,9 @@
 import { DateTime } from 'luxon';
 
-const termStart = (term) => DateTime.fromISO(term.startDate);
-const termEnd = (term) => DateTime.fromISO(term.endDate).endOf('day');
+export const termStart = (term) => DateTime.fromISO(term.startDate);
+export const termEnd = (term) => DateTime.fromISO(term.endDate).endOf('day');
 
-const isMidnight = (time) => time.hour === 0 && time.minute === 0;
+export const isMidnight = (time) => time.hour === 0 && time.minute === 0;
 const isUntimed = (evening) => isMidnight(evening.startDateTime) || isMidnight(evening.endDateTime);
 
 // Evenings without a set time go last, as they do on the board
@@ -59,7 +59,7 @@ async function findNextEvening(queries, terms, now) {
 // A time left empty in OSM means the same as 00:00: it hasn't been set
 const meetingTime = (date, time) => DateTime.fromISO(date + 'T' + (time || '00:00:00'));
 
-async function getTermEvenings(queries, term) {
+export async function getTermEvenings(queries, term) {
     const programme = await queries.getProgramme(term.sectionId, term.id);
 
     if (!Array.isArray(programme?.items)) {

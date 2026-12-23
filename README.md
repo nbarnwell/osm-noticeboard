@@ -23,6 +23,26 @@
 - **Missing times.** A session without a start or end time in OSM shows all day, marked "No time set in OSM", until its times are set there.
 - **Events.** The next five are listed. Each stays until it ends, and is highlighted while it is on. With two sessions showing, both sections' events are listed together.
 
+## Session summary page
+
+`http://pi-hostname:3000/sessions.html` shows every section's sessions week by week for one term, so you can see which weeks still need planning. A section without that term in OSM is left out.
+
+It opens on the current term, or on the next one between terms. The links go to the previous and next terms, back as far as terms that ended up to a year ago. These are OSM's own terms, so each is about half a school term.
+
+A session to check is marked in amber:
+
+- **No start or finish time**, **No start time** or **No finish time**: the time is empty or 00:00 in OSM.
+- **Finishes at or before its start time.**
+- **Not on the usual day**: it isn't on the section's meeting day, and nothing else that week is.
+
+A session that is on now is highlighted and marked **On now**, as of when the page was loaded.
+
+Each session links to the board as it will look at that time, or as it looked then. While the board is showing a chosen time, a bar says so and links back to the live board, so use that before leaving it on screen. The page's **Noticeboard** link opens the live board, and the board's settings panel (top right) has a **Session summary** link back.
+
+OSM has no holiday dates, so holidays show as **No session**, usually in a term's first and last weeks.
+
+The page needs no login, so anyone on the network can see it. Make corrections in OSM; they can take up to 15 minutes to show.
+
 ## When Online Scout Manager is unavailable
 
 Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, if a fresh copy can't be fetched, the saved one is served however old it is, and the log warns that it's using stale data. Network errors, timeouts and server errors are retried once. If the retry fails too, the app stops trying OSM for up to 30 seconds and uses saved responses straight away, so the board isn't left blank while every request fails in turn. It also waits less time for an answer (3 seconds rather than 10) when it has a saved response to use instead. A 403 is retried once with a new token. When fewer than 5 API calls remain, the app waits for the rate limit to reset, for up to an hour. The group and section names in the header are optional: if only they can't be loaded, the board still shows the programme, without the gold bar.

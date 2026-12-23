@@ -6,11 +6,19 @@ import { fileURLToPath } from 'node:url';
 import { vendorAssets } from '../vendorAssets.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
-const page = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 
-const addresses = pattern => [...page.matchAll(pattern)].map(match => match[1]);
-const scriptsAndStyles = addresses(/<(?:script\b[^>]*?\ssrc|link\b[^>]*?\shref)="([^"]*)"/g);
-const images = addresses(/<img\b[^>]*?\ssrc="([^"]*)"/g);
+function readPage(name) {
+    const html = fs.readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+    const addresses = pattern => [...html.matchAll(pattern)].map(match => match[1]);
+
+    return {
+        scriptsAndStyles: addresses(/<(?:script\b[^>]*?\ssrc|link\b[^>]*?\shref)="([^"]*)"/g),
+        images: addresses(/<img\b[^>]*?\ssrc="([^"]*)"/g)
+    };
+}
+
+const pages = ['index.html', 'sessions.html'].map(name => ({ name, ...readPage(name) }));
+const { scriptsAndStyles } = pages[0];
 
 // Serves public/ and the vendor files as the app does, and returns the URL
 async function serve(t) {
@@ -28,22 +36,35 @@ async function serve(t) {
     return `http://127.0.0.1:${server.address().port}/`;
 }
 
-test('the board loads nothing from another host', () => {
-    assert.ok(scriptsAndStyles.length > 0);
+for (const { name, scriptsAndStyles, images } of pages) {
+    test(`${name} loads nothing from another host`, () => {
+        assert.ok(scriptsAndStyles.length > 0);
 
-    for (const address of [...scriptsAndStyles, ...images]) {
-        assert.doesNotMatch(address, /^(https?:|\/\/)/i);
-    }
-});
+        for (const address of [...scriptsAndStyles, ...images]) {
+            assert.doesNotMatch(address, /^(https?:|\/\/)/i);
+        }
+    });
 
-test('every script and stylesheet on the board is served', async (t) => {
+    test(`every script and stylesheet on ${name} is served`, async (t) => {
+        const origin = await serve(t);
+
+        for (const address of scriptsAndStyles) {
+            const response = await fetch(new URL(address, origin));
+
+            assert.equal(response.status, 200, address);
+        }
+    });
+}
+
+test('the board and the session summary page link to each other', async (t) => {
     const origin = await serve(t);
+    const linksOf = async (address) => [...(await (await fetch(new URL(address, origin))).text()).matchAll(/<a\b[^>]*?\shref="([^"]*)"/g)]
+        .map(match => new URL(match[1], new URL(address, origin)).href);
 
-    for (const address of scriptsAndStyles) {
-        const response = await fetch(new URL(address, origin));
-
-        assert.equal(response.status, 200, address);
-    }
+    assert.ok((await linksOf('')).includes(`${origin}sessions.html`));
+    assert.ok((await linksOf('sessions.html')).includes(origin));
+    assert.equal((await fetch(origin)).status, 200);
+    assert.equal((await fetch(`${origin}sessions.html`)).status, 200);
 });
 
 test('every font file named by the font stylesheets is served', async (t) => {

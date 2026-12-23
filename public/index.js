@@ -66,6 +66,20 @@ function describeDataProblem(dataAsOf) {
 }
 
 /**
+ * The text of the bar shown when the page address gives the time, or null when it doesn't
+ */
+function describePreview(nowParam) {
+  const time = nowParam ? DateTime.fromISO(nowParam) : null;
+
+  if (!time?.isValid) {
+    return null;
+  }
+
+  const verb = time < DateTime.now() ? 'was' : 'will be';
+  return `Showing the board as it ${verb} at ${time.toFormat("HH:mm 'on' cccc d MMMM yyyy", { locale: 'en-GB' })}.`;
+}
+
+/**
  * Set the page load timestamp in the bottom-right corner
  */
 function setPageLoadTimestamp() {
@@ -250,6 +264,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
   // None of this depends on the data, so a failed first load can't prevent it
   ko.applyBindings(indexViewModel);
+  indexViewModel.setPreviewTime(describePreview(new URLSearchParams(window.location.search).get('now')));
   startClock();
   applyRandomBackground();
 

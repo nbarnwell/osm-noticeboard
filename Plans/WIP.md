@@ -119,6 +119,14 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Updated:** 2026-12-23
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, check the board and `/diag.html` load, then close the issue. Same visit as the other Pi checks.
 
+## Move to Express 5
+- **Type:** Quality
+- **Source:** GitHub #32
+- **Status:** Blocked
+- **Plan:** Plans/32-express-5.md
+- **Updated:** 2026-12-23
+- **Next:** On hold (user's decision) until Express 5.3.0 has been out for longer. Before starting, check for newer releases and advisories, then update the plan.
+
 ## Show up to two sessions at once, and keep ongoing events listed
 - **Type:** Feature
 - **Source:** GitHub #7
@@ -137,3 +145,12 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Plan:** Plans/24-no-next-session-message.md
 - **Updated:** 2026-12-22
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page or reboot (the script doesn't restart Chromium), check the board, then close the issue. Same visit as #21, #31 and #33.
+
+## Add a page summarising every section's sessions
+- **Type:** Feature
+- **Source:** GitHub #39
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/39-session-summary-page.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Push if not already pushed, run `scripts/update.sh` there, open `/sessions.html` from a phone on the hut's network, check the board still loads, then close the issue. Same visit as the other Pi checks.

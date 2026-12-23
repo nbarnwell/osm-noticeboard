@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getSection } from '../sections.js';
+import { getAllSections, getSection } from '../sections.js';
 
 const SECTION = { id: 7, groupName: '1st Testville Scout Group', sectionType: 'cubs', meetingDay: 'Monday' };
 const NAMES = { id: 7, groupName: '1st Testville', sectionName: 'Otter Pack' };
@@ -50,4 +50,27 @@ test('a failure to load the sections is thrown', async () => {
     const queries = fakeQueries([NAMES], { sections: new Error('OSM unavailable') });
 
     await assert.rejects(getSection(queries, 7), /OSM unavailable/);
+});
+
+const BEAVERS = { id: 8, groupName: '1st Testville Scout Group', sectionType: 'beavers', meetingDay: 'Tuesday' };
+
+test('every section is returned with its names, which are requested once', async () => {
+    const queries = fakeQueries([NAMES], { sections: [SECTION, BEAVERS] });
+
+    const sections = await getAllSections(queries);
+
+    assert.deepEqual(sections, [
+        { ...SECTION, groupName: '1st Testville', sectionName: 'Otter Pack' },
+        { ...BEAVERS, sectionName: undefined }
+    ]);
+    assert.equal(queries.calls.names, 1);
+});
+
+test('every section is still returned when the names cannot be loaded', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+
+    const sections = await getAllSections(fakeQueries(new Error('OSM unavailable')));
+
+    assert.deepEqual(sections, [{ ...SECTION, sectionName: undefined }]);
+    assert.equal(warn.mock.calls[0].arguments[0], 'Showing sections without their names: OSM unavailable');
 });
