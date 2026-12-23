@@ -92,6 +92,15 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Updated:** 2026-12-23
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, check `/diag.html` has no overscan section, then close the issue. Same visit as #27.
 
+## Split app.js into route files
+- **Type:** Quality
+- **Source:** GitHub #3
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/3-split-app-js.md
+- **Updated:** 2026-12-23
+- **Next:** Needs a push, then someone at the Pi. Run `scripts/update.sh` there, check the board and `/diag.html` load, then close the issue. Same visit as the other Pi checks.
+
 ## Show a friendly message when there is no next session
 - **Type:** Feature
 - **Source:** GitHub #24
