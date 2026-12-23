@@ -119,6 +119,24 @@ test('without admin credentials the diagnostics page is unavailable but the boar
     assert.equal((await fetch(`${origin}/api/version`)).status, 200);
 });
 
+const DIAG_PAGE_CASES = [
+    ['signed in', 200, {}, AUTH],
+    ['without credentials', 401, {}, {}],
+    ['when no credentials are set up', 503, { adminUsername: undefined, adminPassword: undefined }, {}]
+];
+
+for (const [when, status, options, headers] of DIAG_PAGE_CASES) {
+    test(`/diag.html links back to the board ${when}`, async (t) => {
+        const { origin } = await serve(t, options);
+
+        const response = await fetch(`${origin}/diag.html`, { headers });
+
+        assert.equal(response.status, status);
+        assert.match(response.headers.get('content-type'), /^text\/html/);
+        assert.match(await response.text(), /href="\/"/);
+    });
+}
+
 test('the terms routes return the terms and the raw terms', async (t) => {
     const { origin } = await serve(t);
 

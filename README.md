@@ -57,7 +57,9 @@ The board's code, styles and font are npm packages served by the noticeboard its
 
 ## The diagnostics page
 
-`/diag.html` shows the state of the connection to OSM, and can delete the token, reset the API state and clear the cache.
+`/diag.html` shows the state of the connection to OSM, and can delete the token, reset the API state and clear the cache. The board's settings panel (top right) has a **Diagnostics** link, and the page links back to the board.
+
+The browser stays signed in until it is closed. After using the page on the board's own screen, reboot the Pi or run `systemctl --user restart osm-noticeboard-kiosk`, otherwise anyone at the board can open the page without the password.
 
 It asks for a username and password, which you choose yourself. Until both are set, the page is unavailable but the board still works.
 

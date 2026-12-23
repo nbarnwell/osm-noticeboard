@@ -31,15 +31,30 @@ function isFromAnotherSite(req) {
     }
 }
 
+// The board's browser has no back button, so these pages need their own way back
+const refusedPage = message => `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnostics - OSM Noticeboard</title>
+</head>
+<body style="font-family: Arial, sans-serif; max-width: 800px; margin: 20px auto; padding: 20px;">
+    <p>${message}</p>
+    <p><a href="/">Back to noticeboard</a></p>
+</body>
+</html>
+`;
+
 // Returns Express middleware that only lets the administrator through
 export function requireAdmin({ username, password }) {
     return (req, res, next) => {
         res.set('Cache-Control', 'no-store');
 
         if (!username || !password) {
-            return res.status(503).type('text').send(
+            return res.status(503).type('html').send(refusedPage(
                 'This page is unavailable because its username and password are not set up. '
-                + 'Set ADMIN_USERNAME and ADMIN_PASSWORD on the server, then restart the noticeboard.');
+                + 'Set ADMIN_USERNAME and ADMIN_PASSWORD on the server, then restart the noticeboard.'));
         }
 
         // Browsers resend Basic credentials by themselves, so another site could use them
@@ -57,6 +72,6 @@ export function requireAdmin({ username, password }) {
         }
 
         res.set('WWW-Authenticate', 'Basic realm="Noticeboard diagnostics", charset="UTF-8"');
-        res.status(401).type('text').send('A username and password are needed to see this page.');
+        res.status(401).type('html').send(refusedPage('A username and password are needed to see this page.'));
     };
 }

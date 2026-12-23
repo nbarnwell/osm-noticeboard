@@ -146,6 +146,15 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Updated:** 2026-12-22
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page or reboot (the script doesn't restart Chromium), check the board, then close the issue. Same visit as #21, #31 and #33.
 
+## Add a Diagnostics button to the board's settings
+- **Type:** Feature
+- **Source:** GitHub #29
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/29-diagnostics-button.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Push if not already pushed, run `scripts/update.sh` there, reload the kiosk page, check cancelling and signing in from the Diagnostics button on the board's own screen, then reboot and check the password is asked for again. Then close the issue. Same visit as the other Pi checks.
+
 ## Add a page summarising every section's sessions
 - **Type:** Feature
 - **Source:** GitHub #39

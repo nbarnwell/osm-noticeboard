@@ -61,7 +61,9 @@ test('the board and the session summary page link to each other', async (t) => {
     const linksOf = async (address) => [...(await (await fetch(new URL(address, origin))).text()).matchAll(/<a\b[^>]*?\shref="([^"]*)"/g)]
         .map(match => new URL(match[1], new URL(address, origin)).href);
 
-    assert.ok((await linksOf('')).includes(`${origin}sessions.html`));
+    const boardLinks = await linksOf('');
+    assert.ok(boardLinks.includes(`${origin}sessions.html`));
+    assert.ok(boardLinks.includes(`${origin}diag.html`));
     assert.ok((await linksOf('sessions.html')).includes(origin));
     assert.equal((await fetch(origin)).status, 200);
     assert.equal((await fetch(`${origin}sessions.html`)).status, 200);
