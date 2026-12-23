@@ -2,6 +2,15 @@
 
 Maintained by the wip skill. This is a snapshot of unfinished work, not an issue tracker.
 
+## Make the board work when it starts without an internet connection
+- **Type:** Bug
+- **Source:** GitHub #35
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/35-offline-start.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Push, run `scripts/update.sh` there while online, reload the kiosk page, then disconnect the network and reboot. Check the programme and warning bar show, then close the issue.
+
 ## Show the next session even when its term hasn't started
 - **Type:** Bug
 - **Source:** GitHub #33
@@ -44,7 +53,7 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Branch:** main
 - **Plan:** Plans/20-stale-data-warning.md
 - **Updated:** 2026-12-22
-- **Next:** Needs someone at the Pi. Push, run `scripts/update.sh` there, reload the kiosk page and check the board starts with no warning bar, then close the issue. Same visit as #21, #24, #27, #31 and #33.
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page and check the board starts with no warning bar, then close the issue. Same visit as #21, #24, #27, #31 and #33.
 
 ## Show a friendly message when there is no next session
 - **Type:** Feature

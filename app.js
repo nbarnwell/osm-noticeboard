@@ -11,6 +11,7 @@ import { readNow } from './nowParameter.js';
 import { handleError } from './errorHandler.js';
 import { sendOsmData } from './osmResponse.js';
 import { requireAdmin } from './adminAccess.js';
+import { vendorAssets } from './vendorAssets.js';
 import { getToken, getApiState, clearToken, clearApiState, clearAllState } from './appState.js';
 import { start } from 'repl';
 
@@ -69,6 +70,7 @@ if (EXTERNAL_BACKGROUNDS_DIR) {
 }
 
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/vendor', vendorAssets);
 app.use(cookieParser());
 
 const adminOnly = requireAdmin({

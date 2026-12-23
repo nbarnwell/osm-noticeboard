@@ -22,6 +22,10 @@ Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, 
 
 When this happens, the board shows a gold bar under its header, giving the date and time its information was last correct. If it has nothing to show, the bar says when it will try again. It tries at every quarter hour, and the bar goes away once it gets fresh data. To find the cause, look in the service's log at around that time: `journalctl -u osm-noticeboard`.
 
+## Working without an internet connection
+
+The board's code, styles and font are npm packages served by the noticeboard itself, so it can start offline and show saved data. Badge images still come from OSM, and the badge's name is shown if one can't be loaded.
+
 ## The diagnostics page
 
 `/diag.html` shows the state of the connection to OSM, and can delete the token, reset the API state and clear the cache.
