@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { Response } from 'node-fetch';
 import OsmClient from '../../OsmClient.js';
+import { OsmOutage } from '../../osmOutage.js';
 
 export const ok = (data) => new Response(JSON.stringify(data), { status: 200 });
 
@@ -32,14 +33,23 @@ export function fakeFetch(...replies) {
         }
         const next = replies.shift();
         if (next instanceof Error) throw next;
-        return typeof next === 'function' ? next() : next;
+        return typeof next === 'function' ? next(options) : next;
     };
     fetch.calls = [];
     return fetch;
 }
 
+// Never answers, like a hung server, until the request's time limit is reached
+export const hang = ({ signal }) => new Promise((resolve, reject) => {
+    const keepAlive = setInterval(() => {}, 1000);
+    signal.addEventListener('abort', () => {
+        clearInterval(keepAlive);
+        reject(signal.reason);
+    });
+});
+
 // An OsmClient with a temporary cache folder that is removed when the test ends
-export function setup(t, { replies = [], state = fakeState(), ...options } = {}) {
+export function setup(t, { replies = [], state = fakeState(), outage = new OsmOutage(), ...options } = {}) {
     const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'osm-client-test-'));
     t.after(() => fs.rmSync(cacheDir, { recursive: true, force: true }));
 
@@ -48,7 +58,9 @@ export function setup(t, { replies = [], state = fakeState(), ...options } = {})
     }
 
     const fetch = fakeFetch(...replies);
-    const client = new OsmClient({ fetch, state, cacheDir, retryDelayMs: 0, ...options });
+    // Each call gives another client sharing everything, as each request to the server does
+    const newClient = () => new OsmClient({ fetch, state, cacheDir, outage, retryDelayMs: 0, ...options });
+    const client = newClient();
     const cacheFile = path.join(cacheDir, 'api.php_action=getTerms.json');
 
     const writeCache = (text, { ageMinutes = 0 } = {}) => {
@@ -57,5 +69,5 @@ export function setup(t, { replies = [], state = fakeState(), ...options } = {})
         fs.utimesSync(cacheFile, modified, modified);
     };
 
-    return { client, fetch, state, cacheDir, cacheFile, writeCache };
+    return { client, newClient, fetch, state, cacheDir, cacheFile, writeCache };
 }

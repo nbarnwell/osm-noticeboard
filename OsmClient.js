@@ -5,12 +5,19 @@ import { fileURLToPath } from 'url';
 import fetch from 'node-fetch';
 import qs from 'qs';
 import * as appState from './appState.js';
+import { OsmOutage } from './osmOutage.js';
 
 const osmClientId = process.env.OSM_client_id;
 const osmClientSecret = process.env.OSM_client_secret;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const requestTimeoutMs = 10_000;
+const defaultRequestTimeoutMs = 10_000;
+// Used when there is saved data to show instead, or OSM is already known to be unreachable
+const defaultQuickRequestTimeoutMs = 3_000;
+
+// Shared, as each request to the noticeboard's server creates its own client
+const sharedOutage = new OsmOutage();
+
 const maxRateLimitResetSeconds = 3600;
 const defaultRetryAfterSeconds = 60;
 
@@ -39,6 +46,9 @@ class OsmClient {
     #fetch;
     #state;
     #retryDelayMs;
+    #requestTimeoutMs;
+    #quickRequestTimeoutMs;
+    #outage;
     #now;
     #staleSince = null;
 
@@ -47,12 +57,18 @@ class OsmClient {
         state = appState,
         cacheDir = path.join(__dirname, 'cache'),
         retryDelayMs = 1000,
-        now = () => new Date()
+        now = () => new Date(),
+        requestTimeoutMs = defaultRequestTimeoutMs,
+        quickRequestTimeoutMs = defaultQuickRequestTimeoutMs,
+        outage = sharedOutage
     } = {}) {
         this.#fetch = fetchImpl;
         this.#state = state;
         this.#retryDelayMs = retryDelayMs;
         this.#now = now;
+        this.#requestTimeoutMs = requestTimeoutMs;
+        this.#quickRequestTimeoutMs = quickRequestTimeoutMs;
+        this.#outage = outage;
 
         this.osmRoot = 'https://www.onlinescoutmanager.co.uk'
 
@@ -126,39 +142,60 @@ class OsmClient {
     async #fetchAndCache(url, cacheFile, { select, countAsStale }) {
         console.log(`OsmClient.#fetchAndCache: ${url}, ${cacheFile}`);
 
+        const stale = await this.#readStaleCache(cacheFile);
+        const inOutage = this.#outage.isOngoing(this.#now());
+
+        if (stale && inOutage) {
+            console.log(`OsmClient.#fetchAndCache: OSM couldn't be reached a moment ago, so not trying ${url}`);
+            return this.#useStale(url, stale, countAsStale);
+        }
+
+        const successesBefore = this.#outage.successes;
         try {
-            return await this.#fetchWithRetry(url, cacheFile, select);
+            const data = await this.#fetchWithRetry(url, cacheFile, select, {
+                timeoutMs: stale || inOutage ? this.#quickRequestTimeoutMs : this.#requestTimeoutMs,
+                retry: !inOutage
+            });
+            this.#outage.recordSuccess();
+            return data;
         } catch (error) {
             console.error(`OsmClient.#fetchAndCache: Unable to fetch ${url}`, error);
 
-            const stale = await this.#readStaleCache(cacheFile);
+            // Other errors, such as a refusal, don't mean that OSM is down
+            if (error instanceof OsmRequestError && error.retryable) {
+                this.#outage.recordFailure(this.#now(), successesBefore);
+            }
+
             if (!stale) {
                 console.error(`OsmClient.#fetchAndCache: No usable data or cache for ${url}`);
                 throw error;
             }
-
-            console.warn(`OsmClient.#fetchAndCache: Using stale data for ${url}, ${stale.ageMinutes} minutes old`);
-            if (countAsStale && (this.#staleSince === null || stale.savedAt < this.#staleSince)) {
-                this.#staleSince = stale.savedAt;
-            }
-            return stale.data;
+            return this.#useStale(url, stale, countAsStale);
         }
     }
 
-    async #fetchWithRetry(url, cacheFile, select) {
+    #useStale(url, stale, countAsStale) {
+        console.warn(`OsmClient.#useStale: Using stale data for ${url}, ${stale.ageMinutes} minutes old`);
+        if (countAsStale && (this.#staleSince === null || stale.savedAt < this.#staleSince)) {
+            this.#staleSince = stale.savedAt;
+        }
+        return stale.data;
+    }
+
+    async #fetchWithRetry(url, cacheFile, select, { timeoutMs, retry }) {
         try {
-            return await this.#fetchFresh(url, cacheFile, select);
+            return await this.#fetchFresh(url, cacheFile, select, timeoutMs);
         } catch (error) {
-            if (!(error instanceof OsmRequestError && error.retryable)) throw error;
+            if (!retry || !(error instanceof OsmRequestError && error.retryable)) throw error;
 
             console.log(`OsmClient.#fetchWithRetry: ${error.message}. Retrying ${url} after ${this.#retryDelayMs}ms...`);
             await new Promise(r => setTimeout(r, this.#retryDelayMs));
-            return await this.#fetchFresh(url, cacheFile, select);
+            return await this.#fetchFresh(url, cacheFile, select, timeoutMs);
         }
     }
 
-    async #fetchFresh(url, cacheFile, select) {
-        const response = await this.#callOsm(url);
+    async #fetchFresh(url, cacheFile, select, timeoutMs) {
+        const response = await this.#callOsm(url, timeoutMs);
 
         let data;
         try {
@@ -211,17 +248,17 @@ class OsmClient {
     }
 
     // fetch with a time limit, reporting network failures and timeouts as retryable
-    async #request(url, options) {
+    async #request(url, options, timeoutMs) {
         try {
-            return await this.#fetch(url, { ...options, signal: AbortSignal.timeout(requestTimeoutMs) });
+            return await this.#fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
         } catch (error) {
             throw new OsmRequestError(`Request to ${url} failed: ${error.message}`, { retryable: true, cause: error });
         }
     }
 
-    async #callOsm(url, tokenRefreshed = false) {
+    async #callOsm(url, timeoutMs, tokenRefreshed = false) {
         const fullUrl = new URL(url, this.osmRoot);
-        const token = await this.#getOsmToken();
+        const token = await this.#getOsmToken(timeoutMs);
 
         if (!(await this.#apiStateIsGood())) {
             throw new OsmRequestError("API state indicates failure", { retryable: false });
@@ -232,7 +269,7 @@ class OsmClient {
             headers: {
                 'Authorization': 'Bearer ' + token
             },
-        });
+        }, timeoutMs);
 
         // Saved before anything else, so a 403 still records rate limits and blocking
         await this.#saveApiState(response);
@@ -241,7 +278,7 @@ class OsmClient {
         if (response.status === 403 && !tokenRefreshed) {
             console.log("Token rejected, refreshing token...");
             await this.#clearTokenData(token);
-            return this.#callOsm(url, true);
+            return this.#callOsm(url, timeoutMs, true);
         }
 
         if (!response.ok) {
@@ -251,7 +288,7 @@ class OsmClient {
         return response;
     }
 
-    async #getOsmToken() {
+    async #getOsmToken(timeoutMs) {
         // First, try to get existing token
         const tokenData = await this.#getTokenData();
         if (tokenData !== null) {
@@ -293,7 +330,7 @@ class OsmClient {
                         'Content-Type': 'application/x-www-form-urlencoded',
                     },
                     body: body,
-                });
+                }, timeoutMs);
 
                 await this.#saveApiState(response);
 

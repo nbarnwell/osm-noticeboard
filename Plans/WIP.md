@@ -19,7 +19,16 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Branch:** main
 - **Plan:** Plans/35-offline-start.md
 - **Updated:** 2026-12-23
-- **Next:** Needs someone at the Pi. Push, run `scripts/update.sh` there while online, reload the kiosk page, then disconnect the network and reboot. Check the programme and warning bar show, then close the issue.
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there while online, reload the kiosk page, then disconnect the network and reboot. Check the programme and warning bar show, then close the issue.
+
+## Show saved data sooner when OSM can't be reached
+- **Type:** Bug
+- **Source:** GitHub #36
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/36-faster-saved-data.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page, check the board shows with no warning bar, then close the issue. Same visit as #35 and #37.
 
 ## Show the next session even when its term hasn't started
 - **Type:** Bug
