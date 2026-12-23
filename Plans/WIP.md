@@ -46,7 +46,7 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Branch:** main
 - **Plan:** Plans/38-header-logo-spacing.md
 - **Updated:** 2026-12-23
-- **Next:** Needs someone at the Pi. Push if not already pushed, run `scripts/update.sh` there, reload the kiosk page, check the header logos, then close the issue. Same visit as the other Pi checks.
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page, check the header logos, then close the issue. Same visit as the other Pi checks.
 
 ## Delete old saved OSM responses automatically
 - **Type:** Quality
@@ -55,7 +55,7 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Branch:** main
 - **Plan:** Plans/1-cache-cleanup.md
 - **Updated:** 2026-12-23
-- **Next:** Needs someone at the Pi. Push if not already pushed, run `scripts/update.sh` there, check the board loads, then close the issue. Same visit as the other Pi checks.
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, check the board loads, then close the issue. Same visit as the other Pi checks.
 
 ## Stop packages running their own code during install
 - **Type:** Quality
@@ -153,7 +153,7 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Branch:** main
 - **Plan:** Plans/29-diagnostics-button.md
 - **Updated:** 2026-12-23
-- **Next:** Needs someone at the Pi. Push if not already pushed, run `scripts/update.sh` there, reload the kiosk page, check cancelling and signing in from the Diagnostics button on the board's own screen, then reboot and check the password is asked for again. Then close the issue. Same visit as the other Pi checks.
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page, check cancelling and signing in from the Diagnostics button on the board's own screen, then reboot and check the password is asked for again. Then close the issue. Same visit as the other Pi checks.
 
 ## Add a page summarising every section's sessions
 - **Type:** Feature
@@ -162,4 +162,13 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Branch:** main
 - **Plan:** Plans/39-session-summary-page.md
 - **Updated:** 2026-12-23
-- **Next:** Needs someone at the Pi. Push if not already pushed, run `scripts/update.sh` there, open `/sessions.html` from a phone on the hut's network, check the board still loads, then close the issue. Same visit as the other Pi checks.
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, open `/sessions.html` from a phone on the hut's network, check the board still loads, then close the issue. Same visit as the other Pi checks.
+
+## Upload background photos from the diagnostics page
+- **Type:** Feature
+- **Source:** GitHub #26
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/26-upload-backgrounds.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, upload a photo from a phone at `/diag.html`, reload the kiosk page, check it can appear on the board, then close the issue. Same visit as the other Pi checks.

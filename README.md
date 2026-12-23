@@ -57,7 +57,7 @@ The board's code, styles and font are npm packages served by the noticeboard its
 
 ## The diagnostics page
 
-`/diag.html` shows the state of the connection to OSM, and can delete the token, reset the API state and clear the cache. The board's settings panel (top right) has a **Diagnostics** link, and the page links back to the board.
+`/diag.html` shows the state of the connection to OSM, and can delete the token, reset the API state and clear the cache. It can also [add background photos](#adding-background-photos). The board's settings panel (top right) has a **Diagnostics** link, and the page links back to the board.
 
 The browser stays signed in until it is closed. After using the page on the board's own screen, reboot the Pi or run `systemctl --user restart osm-noticeboard-kiosk`, otherwise anyone at the board can open the page without the password.
 
@@ -82,6 +82,15 @@ $env:ADMIN_PASSWORD = 'choose-a-long-password'
 ```
 
 The noticeboard uses plain HTTP, so someone capturing network traffic could read the password. Use a long one that isn't used anywhere else. Letters, digits and hyphens are safest, because the env file treats some other characters specially. The username can't contain a colon.
+
+### Adding background photos
+
+Open the diagnostics page on a phone or computer on the same network, sign in and choose the photos under **Background photos**. The new photos are used from the board's next page load, so reload the kiosk page or reboot the Pi to see them sooner.
+
+- `BACKGROUND_IMAGES_DIR` must be set and its folder must exist (see [Configuring on a Raspberry Pi for the first time](#configuring-on-a-raspberry-pi-for-the-first-time)).
+- Photos are shrunk to at most 2560 pixels and saved as JPEGs without the details stored in them, such as location. GIFs are saved unchanged, up to 10 MB.
+- Anyone on the network can see the photos, so only use ones you have permission to display.
+- To remove one, delete its file from the folder on the Pi. Uploaded files are named `upload-` and a code.
 
 ## When deploying
 
@@ -185,7 +194,8 @@ If `node_modules` is broken, you can repair it by running `npm ci` by hand.
     - Supported formats: `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`
     - If the directory is missing or empty, the app falls back to `public/images/backgrounds/` (default: `background.jpg`)
     - On each page load the app picks one image at random from the configured directory
-    - Easiest way to copy images onto the Pi: from a USB stick
+    - The easiest way to add images is to [upload them from the diagnostics page](#adding-background-photos) once the noticeboard is running
+    - Alternative: copy them from a USB stick
         1. Copy the image files onto a USB stick on your PC
         2. Plug the stick into the Pi — it usually mounts under `/media/admin/` (check with `ls /media/admin`)
         3. Copy the files across (adjust the USB mount name to match yours):

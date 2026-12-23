@@ -89,6 +89,19 @@
         <div class="loading">Loading diagnostics...</div>
     </div>
 
+    <div class="status-box">
+        <h2>Background photos</h2>
+        <p>Photos added here are used instead of the standard background. The board picks one at random each time its page loads, so a new photo won't show straight away.</p>
+        <p>Anyone on the network can see these photos.</p>
+        <p id="uploadProblem" class="error" hidden></p>
+        <div id="uploadControls" hidden>
+            <label for="photos" class="label">Add photos:</label>
+            <input type="file" id="photos" multiple accept="image/jpeg,image/png,image/webp,image/gif">
+            <p id="uploadProgress" role="status"></p>
+            <ul id="uploadResults"></ul>
+        </div>
+    </div>
+
     <script>
         function escapeHtml(text) {
             const div = document.createElement('div');
@@ -264,8 +277,123 @@
             }
         }
         
+        const longestPhotoEdge = 2560;
+        let maxUploadBytes;
+
+        function showUploadProblem(message) {
+            const problem = document.getElementById('uploadProblem');
+            problem.textContent = message;
+            problem.hidden = false;
+        }
+
+        async function loadUploadStatus() {
+            try {
+                const response = await fetch('/api/diagnostics/backgrounds');
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+
+                const status = await response.json();
+                if (status.problem) return showUploadProblem(status.problem);
+
+                maxUploadBytes = status.maxBytes;
+                document.getElementById('uploadControls').hidden = false;
+            } catch (error) {
+                showUploadProblem(`Couldn't check whether photos can be added: ${error.message}`);
+            }
+        }
+
+        // Redrawing a photo makes it quicker to upload and show, and removes details
+        // stored in it, such as where it was taken
+        async function preparePhoto(file) {
+            if (file.type === 'image/gif') return file; // Redrawing would stop it moving
+
+            const url = URL.createObjectURL(file);
+            try {
+                const image = new Image();
+                image.src = url;
+                try {
+                    await image.decode();
+                } catch {
+                    throw new Error('this browser can\'t read it. Try a JPEG or PNG copy');
+                }
+
+                const scale = Math.min(1, longestPhotoEdge / Math.max(image.naturalWidth, image.naturalHeight));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+                const context = canvas.getContext('2d');
+                context.fillStyle = 'white'; // JPEG has no transparency, which would come out black
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+                const photo = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+                if (!photo) throw new Error('this browser couldn\'t prepare it');
+                return photo;
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        async function uploadPhoto(file) {
+            const photo = await preparePhoto(file);
+            if (photo.size > maxUploadBytes) {
+                throw new Error(`it is larger than ${Math.floor(maxUploadBytes / 1024 / 1024)} MB`);
+            }
+
+            let response;
+            try {
+                response = await fetch('/api/diagnostics/backgrounds', {
+                    method: 'POST',
+                    headers: { 'Content-Type': photo.type },
+                    body: photo
+                });
+            } catch {
+                throw new Error('the noticeboard couldn\'t be reached');
+            }
+
+            if (response.ok) return;
+            if (response.status === 401) throw new Error('you are no longer signed in. Reload this page');
+            if (response.status >= 500) throw new Error('the noticeboard couldn\'t save it. The reason is in its log');
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error ?? `HTTP error ${response.status}`);
+        }
+
+        async function uploadPhotos(event) {
+            const input = event.target;
+            const files = [...input.files];
+            if (files.length === 0) return;
+
+            const progress = document.getElementById('uploadProgress');
+            const results = document.getElementById('uploadResults');
+            results.replaceChildren();
+            input.disabled = true;
+
+            let added = 0;
+            // One at a time, so that several large photos don't fill the memory of a phone or the Pi
+            for (const [index, file] of files.entries()) {
+                progress.textContent = `Adding photo ${index + 1} of ${files.length}...`;
+                const result = document.createElement('li');
+                try {
+                    await uploadPhoto(file);
+                    added++;
+                    result.textContent = `${file.name}: added`;
+                } catch (error) {
+                    result.textContent = `${file.name}: not added, ${error.message}`;
+                    result.style.color = '#dc3545';
+                }
+                results.append(result);
+            }
+
+            progress.textContent = `${added} of ${files.length} added.`;
+            input.value = ''; // Lets the same photo be chosen again
+            input.disabled = false;
+        }
+
+        document.getElementById('photos').addEventListener('change', uploadPhotos);
+
         // Load diagnostics on page load
         loadDiagnostics();
+        loadUploadStatus();
     </script>
 </body>
 </html>

@@ -274,3 +274,95 @@ test('an external background is listed and served', async (t) => {
     assert.equal(url, '/images/backgrounds/external/camp.jpg');
     assert.equal((await fetch(origin + url)).status, 200);
 });
+
+const JPEG = Buffer.from('\xff\xd8\xff\xe0photo', 'latin1');
+const UPLOADS = '/api/diagnostics/backgrounds';
+
+const upload = (origin, body, headers = {}) =>
+    fetch(origin + UPLOADS, { method: 'POST', headers: { ...AUTH, 'Content-Type': 'image/jpeg', ...headers }, body });
+
+test('background uploads need the admin credentials', async (t) => {
+    const backgroundImagesDir = folder(t);
+    const { origin } = await serve(t, { backgroundImagesDir });
+
+    assert.equal((await fetch(origin + UPLOADS)).status, 401);
+    assert.equal((await fetch(origin + UPLOADS, { method: 'POST', body: JPEG })).status, 401);
+    assert.deepEqual(fs.readdirSync(backgroundImagesDir), []);
+});
+
+test('background uploads from another website are refused', async (t) => {
+    const backgroundImagesDir = folder(t);
+    const { origin } = await serve(t, { backgroundImagesDir });
+
+    const response = await upload(origin, JPEG, { Origin: 'http://evil.example' });
+
+    assert.equal(response.status, 403);
+    assert.deepEqual(fs.readdirSync(backgroundImagesDir), []);
+});
+
+test('the upload status gives the size limit when photos can be added', async (t) => {
+    const { origin } = await serve(t, { backgroundImagesDir: folder(t) });
+
+    const response = await fetch(origin + UPLOADS, { headers: AUTH });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { problem: null, maxBytes: 10485760 });
+});
+
+const UNUSABLE_FOLDERS = [
+    ['no folder is set', () => undefined],
+    ['the folder is missing', t => path.join(folder(t), 'missing')]
+];
+
+for (const [when, unusable] of UNUSABLE_FOLDERS) {
+    test(`uploads are refused with the reason when ${when}`, async (t) => {
+        const { origin } = await serve(t, { backgroundImagesDir: unusable(t) });
+
+        const status = await fetch(origin + UPLOADS, { headers: AUTH });
+        const { problem } = await status.json();
+        const response = await upload(origin, JPEG);
+
+        assert.equal(status.status, 200);
+        assert.equal(typeof problem, 'string');
+        assert.equal(response.status, 409);
+        assert.deepEqual(await response.json(), { error: problem });
+    });
+}
+
+test('an uploaded photo becomes the background', async (t) => {
+    const { origin } = await serve(t, { backgroundImagesDir: folder(t) });
+
+    assert.equal((await upload(origin, JPEG)).status, 201);
+
+    const { url } = await (await fetch(`${origin}/api/background`)).json();
+    const photo = await fetch(origin + url);
+    assert.equal(photo.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), JPEG);
+});
+
+const REFUSED_UPLOADS = [
+    ['text labelled as a JPEG', 415, 'hello'],
+    ['an empty request', 415, undefined],
+    ['a photo over 10 MB', 413, Buffer.concat([JPEG, Buffer.alloc(10 * 1024 * 1024 + 1 - JPEG.length)])]
+];
+
+for (const [what, status, body] of REFUSED_UPLOADS) {
+    test(`${what} is not saved`, async (t) => {
+        const backgroundImagesDir = folder(t);
+        const { origin } = await serve(t, { backgroundImagesDir });
+
+        assert.equal((await upload(origin, body)).status, status);
+        assert.deepEqual(fs.readdirSync(backgroundImagesDir), []);
+    });
+}
+
+test('a folder created after startup takes uploads and serves them', async (t) => {
+    const backgroundImagesDir = path.join(folder(t), 'later');
+    const { origin } = await serve(t, { backgroundImagesDir });
+    fs.mkdirSync(backgroundImagesDir);
+
+    assert.equal((await upload(origin, JPEG)).status, 201);
+
+    const { url } = await (await fetch(`${origin}/api/background`)).json();
+    assert.equal((await fetch(origin + url)).status, 200);
+});

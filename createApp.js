@@ -10,6 +10,7 @@ import * as appState from './appState.js';
 import { osmRoutes } from './routes/osm.js';
 import { boardRoutes } from './routes/board.js';
 import { diagnosticsRoutes } from './routes/diagnostics.js';
+import { backgroundUploadRoutes } from './routes/backgroundUploads.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,8 +25,8 @@ export function createApp({
     const app = express();
 
     if (backgroundImagesDir) {
+        app.use('/images/backgrounds/external', express.static(backgroundImagesDir));
         if (fs.existsSync(backgroundImagesDir)) {
-            app.use('/images/backgrounds/external', express.static(backgroundImagesDir));
             console.log(`Serving custom backgrounds from ${backgroundImagesDir}`);
         } else {
             console.warn(`BACKGROUND_IMAGES_DIR is set to ${backgroundImagesDir} but that path does not exist`);
@@ -45,6 +46,7 @@ export function createApp({
     app.get('/diag.html', adminOnly, (req, res) => {
         res.sendFile(path.join(root, 'admin', 'diag.html'));
     });
+    app.use('/api/diagnostics/backgrounds', adminOnly, backgroundUploadRoutes({ backgroundImagesDir }));
     app.use('/api/diagnostics', adminOnly, diagnosticsRoutes({ state, cacheDir }));
 
     app.use('/api', boardRoutes({ backgroundImagesDir }));
