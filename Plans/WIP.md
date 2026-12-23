@@ -83,6 +83,15 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Updated:** 2026-12-23
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, check it shows no deprecation warnings and the board loads, then close the issue.
 
+## Remove the overscan settings from the diagnostics page
+- **Type:** Quality
+- **Source:** GitHub #28
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/28-remove-diag-overscan.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, check `/diag.html` has no overscan section, then close the issue. Same visit as #27.
+
 ## Show a friendly message when there is no next session
 - **Type:** Feature
 - **Source:** GitHub #24
