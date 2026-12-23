@@ -39,6 +39,15 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Updated:** 2026-12-22
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there and check the board shows a next session, then close the issue. Same visit as #21 and #31.
 
+## Fix uneven space around the logos in the header
+- **Type:** Bug
+- **Source:** GitHub #38
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/38-header-logo-spacing.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Push if not already pushed, run `scripts/update.sh` there, reload the kiosk page, check the header logos, then close the issue. Same visit as the other Pi checks.
+
 ## Stop packages running their own code during install
 - **Type:** Quality
 - **Source:** GitHub #21

@@ -105,13 +105,13 @@
             font-family: 'Nunito Sans', sans-serif;
         }
 
+        /* The logo files have no space around the logo, so all the spacing is set here.
+           The widest logos reach the maximum width first, and are centred in the height. */
         img.sectionLogo {
-            height: 6rem;
-        }
-
-        /* This logo has no margin of its own, unlike the section logos */
-        img.sectionLogo[src$="scouts-logo.png"] {
-            padding: 1rem;
+            height: 5rem;
+            max-width: 20.625rem;
+            margin: 0.5rem 1rem;
+            object-fit: contain;
         }
 
         /* The section logos are white, so they need a dark background */
@@ -121,7 +121,10 @@
         }
 
         .section-strip img {
-            height: 2.5rem;
+            height: 2rem;
+            max-width: 8.625rem;
+            margin: 0.125rem 0;
+            object-fit: contain;
         }
 
         .badge-image {
@@ -346,7 +349,7 @@
                     <!-- ko if: section -->
                     <div class="card-header section-strip d-flex align-items-center gap-3" data-bind="with: section">
                         <img data-bind="attr: { src: sectionLogo, alt: sectionType }">
-                        <span class="fs-4 fw-bold" data-bind="text: sectionName"></span>
+                        <span class="fs-4 fw-bold" data-bind="text: nameBesideLogo, visible: nameBesideLogo"></span>
                     </div>
                     <!-- /ko -->
                     <div class="card-body">

@@ -14,5 +14,11 @@ export default class SectionViewModel {
         this.sectionName = ko.observable(sectionName);
         this.sectionType = ko.observable(sectionType);
         this.sectionLogo = ko.observable(sectionLogo);
+        // The logo already shows the section type, so a name that only repeats it isn't needed
+        this.nameBesideLogo = ko.computed(() => {
+            const name = this.sectionName() ?? '';
+            const type = this.sectionType() ?? '';
+            return name.trim().toLowerCase() === type.trim().toLowerCase() ? '' : name;
+        });
     }
 }

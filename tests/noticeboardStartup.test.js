@@ -509,6 +509,22 @@ test('two sessions at once are both shown, each with its section', async (t) => 
     assert.equal(cardsOf(page)[1].section().sectionLogo(), '/images/sections/scouts.png');
 });
 
+test('a section name that repeats its type is not shown beside the logo', async (t) => {
+    const page = await loadTwo(t, (page) => {
+        page.section.sectionName = 'CUBS';
+    });
+
+    assert.equal(cardsOf(page)[0].section().nameBesideLogo(), '');
+});
+
+test('a section name of its own is shown beside the logo', async (t) => {
+    const page = await loadTwo(t, (page) => {
+        page.section.sectionName = 'PANTHER PACK';
+    });
+
+    assert.equal(cardsOf(page)[0].section().nameBesideLogo(), 'Panther Pack');
+});
+
 test('with two sessions, the header has the group name and Scouts logo only', async (t) => {
     const page = await loadTwo(t);
 
