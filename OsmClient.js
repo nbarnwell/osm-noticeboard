@@ -2,7 +2,6 @@ import fs from 'fs';
 import { randomUUID } from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import fetch from 'node-fetch';
 import qs from 'qs';
 import * as appState from './appState.js';
 import { OsmOutage } from './osmOutage.js';
@@ -37,6 +36,12 @@ function selectSectionNames(response) {
         groupName: section.group_name,
         sectionName: section.section_name
     }));
+}
+
+// Built-in fetch only says "fetch failed", and puts the reason in the cause
+function describeError(error) {
+    const reason = error.cause?.message || error.cause?.code;
+    return reason ? `${error.message}: ${reason}` : error.message;
 }
 
 class OsmClient {
@@ -202,7 +207,7 @@ class OsmClient {
             const text = (await response.text()).replace(/^var data_holder = /, '');
             data = JSON.parse(text);
         } catch (error) {
-            throw new OsmRequestError(`Unable to read the response for ${url}: ${error.message}`, { retryable: true, cause: error });
+            throw new OsmRequestError(`Unable to read the response for ${url}: ${describeError(error)}`, { retryable: true, cause: error });
         }
 
         // OSM can report a failure with a 200 OK, which must not replace saved data
@@ -252,7 +257,7 @@ class OsmClient {
         try {
             return await this.#fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
         } catch (error) {
-            throw new OsmRequestError(`Request to ${url} failed: ${error.message}`, { retryable: true, cause: error });
+            throw new OsmRequestError(`Request to ${url} failed: ${describeError(error)}`, { retryable: true, cause: error });
         }
     }
 
@@ -343,7 +348,7 @@ class OsmClient {
                 try {
                     data = await response.json();
                 } catch (error) {
-                    throw new OsmRequestError(`Unable to read the token response: ${error.message}`, { retryable: true, cause: error });
+                    throw new OsmRequestError(`Unable to read the token response: ${describeError(error)}`, { retryable: true, cause: error });
                 }
                 
                 await this.#saveTokenData(data.access_token);
@@ -381,8 +386,7 @@ class OsmClient {
         const date = this.#now();
         const blockedHeader = response.headers.get('X-Blocked');
         
-        // If no body provided, read it (for error responses). Read the response itself, not a clone:
-        // node-fetch can stall on a large body if only the clone is consumed.
+        // If no body provided, read it (for error responses)
         let bodyText = responseBody;
         if (!bodyText && !response.ok) {
             try {

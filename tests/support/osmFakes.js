@@ -1,7 +1,6 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Response } from 'node-fetch';
 import OsmClient from '../../OsmClient.js';
 import { OsmOutage } from '../../osmOutage.js';
 

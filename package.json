@@ -30,13 +30,10 @@
   "homepage": "https://github.com/nbarnwell/osm-noticeboard#readme",
   "dependencies": {
     "@fontsource/nunito-sans": "^5.3.0",
-    "axios": "^1.7.7",
     "bootstrap": "^5.3.3",
-    "cookie-parser": "^1.4.7",
     "express": "^4.21.1",
     "knockout": "^3.5.1",
     "luxon": "^3.7.2",
-    "node-fetch": "^3.3.2",
     "qs": "^6.13.1"
   },
   "devDependencies": {

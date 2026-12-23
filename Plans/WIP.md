@@ -74,6 +74,15 @@ Maintained by the wip skill. This is a snapshot of unfinished work, not an issue
 - **Updated:** 2026-12-22
 - **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page and check the board starts with no warning bar, then close the issue. Same visit as #21, #24, #27, #31 and #33.
 
+## Remove packages we don't need
+- **Type:** Quality
+- **Source:** GitHub #25
+- **Status:** Blocked
+- **Branch:** main
+- **Plan:** Plans/25-remove-unused-packages.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, check it shows no deprecation warnings and the board loads, then close the issue.
+
 ## Show a friendly message when there is no next session
 - **Type:** Feature
 - **Source:** GitHub #24

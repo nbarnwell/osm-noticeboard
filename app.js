@@ -1,7 +1,6 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import cookieParser from 'cookie-parser';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 import Queries from './Queries.js';
@@ -72,7 +71,6 @@ if (EXTERNAL_BACKGROUNDS_DIR) {
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/vendor', vendorAssets);
-app.use(cookieParser());
 
 const adminOnly = requireAdmin({
     username: process.env.ADMIN_USERNAME,
