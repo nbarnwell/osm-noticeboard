@@ -80,7 +80,8 @@ function setup(t) {
         failing: {},
         staleSince: {},
         requests: [],
-        nowParams: {}
+        nowParams: {},
+        section: { id: 7, groupName: '1ST TEST', sectionName: 'CUBS', sectionType: 'cubs' }
     };
 
     globalThis.ko = {
@@ -98,7 +99,7 @@ function setup(t) {
 
     const responses = {
         '/api/background': { url: '/images/background.jpg' },
-        '/api/sections/7': { id: 7, groupName: '1ST TEST', sectionName: 'CUBS', sectionType: 'cubs' },
+        '/api/sections/7': page.section,
         '/api/sections/7/terms/3/events': []
     };
 
@@ -349,6 +350,17 @@ test('the message stays when a later refresh fails', async (t) => {
     await refresh(t);
 
     assert.equal(page.viewModel.showNoNextSession(), true);
+});
+
+test('a section without a name still loads the board', async (t) => {
+    const page = setup(t);
+    delete page.section.sectionName;
+
+    await onContentLoaded();
+
+    assertLoaded(page);
+    assert.equal(page.viewModel.currentSection().sectionName(), '');
+    assert.equal(page.viewModel.dataWarning(), null);
 });
 
 const EVENINGS = '/api/evenings';

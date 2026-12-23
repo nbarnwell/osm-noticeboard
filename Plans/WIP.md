@@ -2,6 +2,16 @@
 
 Maintained by the wip skill. This is a snapshot of unfinished work, not an issue tracker.
 
+## Get section names from a request OSM still accepts
+- **Type:** Bug
+- **Source:** GitHub #37
+- **Status:** Blocked
+- **Priority:** Top priority (user's decision)
+- **Branch:** main
+- **Plan:** Plans/37-section-names.md
+- **Updated:** 2026-12-23
+- **Next:** Needs someone at the Pi. Run `scripts/update.sh` there, reload the kiosk page, check the board shows the right names with no warning bar, then close the issue. Don't clear the Pi's cache before the update. Same visit as #35.
+
 ## Make the board work when it starts without an internet connection
 - **Type:** Bug
 - **Source:** GitHub #35

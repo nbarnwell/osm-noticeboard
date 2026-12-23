@@ -23,6 +23,15 @@ export class OsmRequestError extends Error {
     }
 }
 
+// The full response includes the account holder's name and email address, which must not be saved
+function selectSectionNames(response) {
+    return response.data.sections.map(section => ({
+        id: section.section_id,
+        groupName: section.group_name,
+        sectionName: section.section_name
+    }));
+}
+
 class OsmClient {
     // Static promise to ensure only one token acquisition happens at a time
     static #tokenAcquisitionPromise = null;
@@ -61,8 +70,9 @@ class OsmClient {
         return this.#staleSince;
     }
 
-    async getStartup() {
-        return await this.#fetchWithCache('ext/generic/startup/?action=getDataPayload');
+    // The names are only for the header, so old ones don't make the board's information out of date
+    async getSectionNames() {
+        return await this.#fetchWithCache('oauth/resource', { select: selectSectionNames, countAsStale: false });
     }
 
     async getSectionConfig() {
@@ -89,7 +99,7 @@ class OsmClient {
         return await this.#fetchWithCache(`ext/events/summary/?action=get&sectionid=${parseInt(sectionId)}&termid=${parseInt(termId)}`);
     }
 
-    async #fetchWithCache(url) {
+    async #fetchWithCache(url, { select = data => data, countAsStale = true } = {}) {
         // Replace only illegal filename characters for Windows/Unix
         // Windows: < > : " / \ | ? * and control chars; Unix: /
         const safeFilename = url.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_');
@@ -109,15 +119,15 @@ class OsmClient {
             if (error.code !== 'ENOENT') console.error('Error checking cache:', error);
         }
 
-        return this.#fetchAndCache(url, cacheFile);
+        return this.#fetchAndCache(url, cacheFile, { select, countAsStale });
     }
 
     // Private method: Fetch from API and store in cache, falling back to stale data
-    async #fetchAndCache(url, cacheFile) {
+    async #fetchAndCache(url, cacheFile, { select, countAsStale }) {
         console.log(`OsmClient.#fetchAndCache: ${url}, ${cacheFile}`);
 
         try {
-            return await this.#fetchWithRetry(url, cacheFile);
+            return await this.#fetchWithRetry(url, cacheFile, select);
         } catch (error) {
             console.error(`OsmClient.#fetchAndCache: Unable to fetch ${url}`, error);
 
@@ -128,39 +138,50 @@ class OsmClient {
             }
 
             console.warn(`OsmClient.#fetchAndCache: Using stale data for ${url}, ${stale.ageMinutes} minutes old`);
-            if (this.#staleSince === null || stale.savedAt < this.#staleSince) {
+            if (countAsStale && (this.#staleSince === null || stale.savedAt < this.#staleSince)) {
                 this.#staleSince = stale.savedAt;
             }
             return stale.data;
         }
     }
 
-    async #fetchWithRetry(url, cacheFile) {
+    async #fetchWithRetry(url, cacheFile, select) {
         try {
-            return await this.#fetchFresh(url, cacheFile);
+            return await this.#fetchFresh(url, cacheFile, select);
         } catch (error) {
             if (!(error instanceof OsmRequestError && error.retryable)) throw error;
 
             console.log(`OsmClient.#fetchWithRetry: ${error.message}. Retrying ${url} after ${this.#retryDelayMs}ms...`);
             await new Promise(r => setTimeout(r, this.#retryDelayMs));
-            return await this.#fetchFresh(url, cacheFile);
+            return await this.#fetchFresh(url, cacheFile, select);
         }
     }
 
-    async #fetchFresh(url, cacheFile) {
+    async #fetchFresh(url, cacheFile, select) {
         const response = await this.#callOsm(url);
 
-        let text;
         let data;
         try {
-            text = (await response.text()).replace(/^var data_holder = /, '');
+            const text = (await response.text()).replace(/^var data_holder = /, '');
             data = JSON.parse(text);
         } catch (error) {
             throw new OsmRequestError(`Unable to read the response for ${url}: ${error.message}`, { retryable: true, cause: error });
         }
 
-        await this.#writeCache(cacheFile, text);
-        return data;
+        // OSM can report a failure with a 200 OK, which must not replace saved data
+        if (data?.status === false) {
+            throw new OsmRequestError(`OSM refused ${url}: ${data.error?.code} ${data.error?.message}`, { retryable: false });
+        }
+
+        let selected;
+        try {
+            selected = select(data);
+        } catch (error) {
+            throw new OsmRequestError(`Unexpected response for ${url}: ${error.message}`, { retryable: false, cause: error });
+        }
+
+        await this.#writeCache(cacheFile, JSON.stringify(selected));
+        return selected;
     }
 
     // Writes beside the cache file and renames over it, so a failed write can't damage the old data

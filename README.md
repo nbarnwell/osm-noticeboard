@@ -18,7 +18,7 @@
 
 ## When Online Scout Manager is unavailable
 
-Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, if a fresh copy can't be fetched, the saved one is served however old it is, and the log warns that it's using stale data. Network errors, timeouts and server errors are retried once. A 403 is retried once with a new token. When fewer than 5 API calls remain, the app waits for the rate limit to reset, for up to an hour.
+Responses from OSM are saved in `cache/` and reused for 15 minutes. After that, if a fresh copy can't be fetched, the saved one is served however old it is, and the log warns that it's using stale data. Network errors, timeouts and server errors are retried once. A 403 is retried once with a new token. When fewer than 5 API calls remain, the app waits for the rate limit to reset, for up to an hour. The group and section names in the header are optional: if only they can't be loaded, the board still shows the programme, without the gold bar.
 
 When this happens, the board shows a gold bar under its header, giving the date and time its information was last correct. If it has nothing to show, the bar says when it will try again. It tries at every quarter hour, and the bar goes away once it gets fresh data. To find the cause, look in the service's log at around that time: `journalctl -u osm-noticeboard`.
 

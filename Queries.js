@@ -9,9 +9,8 @@ export default class Queries {
         return this.osmClient.staleSince;
     }
 
-    getStartup = async function () {
-        const res = await this.osmClient.getStartup();
-        return res;
+    getSectionNames = async function () {
+        return await this.osmClient.getSectionNames();
     }
 
     getSections = async function () {

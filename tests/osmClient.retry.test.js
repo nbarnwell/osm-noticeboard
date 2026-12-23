@@ -88,6 +88,25 @@ test('an unparsable body is retried and keeps the old file', async (t) => {
     assert.equal(fs.readFileSync(cacheFile, 'utf-8'), '{"from":"stale"}');
 });
 
+const REFUSAL = { status: false, error: { code: 'access-error-3', message: 'No access' }, data: [] };
+
+test('a refusal sent as a 200 is not retried and keeps the old file', async (t) => {
+    const { client, fetch, cacheFile, writeCache } = setup(t, { replies: [ok(REFUSAL)] });
+    writeCache('{"from":"stale"}', STALE);
+
+    assert.deepEqual(await client.getTerms(), { from: 'stale' });
+    assert.equal(fetch.calls.length, 1);
+    assert.equal(fs.readFileSync(cacheFile, 'utf-8'), '{"from":"stale"}');
+});
+
+test('a refusal sent as a 200 is thrown when there is no cache', async (t) => {
+    const { client, fetch } = setup(t, { replies: [ok(REFUSAL)] });
+
+    await assert.rejects(client.getTerms(), (error) =>
+        error instanceof OsmRequestError && error.message.includes('access-error-3'));
+    assert.equal(fetch.calls.length, 1);
+});
+
 test('valid JSON null is a success', async (t) => {
     const { client, fetch } = setup(t, { replies: [reply(200, 'null')] });
 
