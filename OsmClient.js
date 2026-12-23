@@ -452,26 +452,6 @@ class OsmClient {
     
         return true;
     }
-
-    // Private method: Cleanup old cache files
-    async #cleanupOldCache() {
-        try {
-            const files = await fs.promises.readdir(this.CACHE_DIR);
-            const now = new Date();
-
-            for (const file of files) {
-                const filePath = path.join(this.CACHE_DIR, file);
-                const stats = await fs.promises.stat(filePath);
-
-                if (now - stats.mtimeMs > this.cacheDuration * 2) {
-                    await fs.promises.unlink(filePath);
-                    console.log(`Deleted old cache file: ${file}`);
-                }
-            }
-        } catch (error) {
-            console.error('Error cleaning cache:', error);
-        }
-    }
 }
 
 export default OsmClient;
